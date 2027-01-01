@@ -1,0 +1,13 @@
+interface:
+  display_name: Shadow Agent
+  short_description: 按指纹核验多个 Agent 的连接和目录权限，在 Arch 项目中编辑、构建、测试及处理媒体
+  default_prompt: 使用 $shadow-agent 核对当前项目的连接和目录权限。若需要新连接，请为所选 Agent 单独生成配对码。
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true

@@ -1,0 +1,247 @@
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"net"
+	"net/rpc"
+	"os"
+	"path/filepath"
+	"shadow.local/agent/internal/notes"
+	"shadow.local/agent/internal/probe"
+	"strings"
+	"testing"
+	"time"
+)
+
+func localHub(t *testing.T) *Hub {
+	t.Helper()
+	d := t.TempDir()
+	for _, k := range []string{"XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR"} {
+		t.Setenv(k, filepath.Join(d, k))
+	}
+	p, e := locations()
+	if e != nil {
+		t.Fatal(e)
+	}
+	h, e := newHub(p)
+	if e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(h.shutdown)
+	return h
+}
+func TestLocalSettings(t *testing.T) {
+	h := localHub(t)
+	c := cloneConfig(h.cfg)
+	k := strings.Repeat("a", 64)
+	c.Preferences.ProxyMode = "manual"
+	c.Preferences.Theme = "dark"
+	c.Preferences.Proxy = "socks5://127.0.0.1:1080"
+	c.Projects[0].Agents[0].Policy.Project = true
+	var out Settings
+	if err := h.Save(Revision{Config: c, Key: k}, &out); err != nil || !out.HasKey {
+		t.Fatal(err)
+	}
+	data, e := os.ReadFile(h.path.configFile())
+	if e != nil || strings.Contains(string(data), k) {
+		t.Fatal("key in settings")
+	}
+	for _, f := range []string{h.path.configFile(), h.path.keyFile()} {
+		st, e := os.Stat(f)
+		if e != nil || st.Mode().Perm() != 0600 {
+			t.Fatal(e)
+		}
+	}
+	fresh, e := newHub(h.path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	cfg := fresh.cfg
+	if !cfg.Projects[0].Agents[0].Policy.Project || cfg.Preferences != c.Preferences {
+		t.Fatal("configuration lost")
+	}
+	if k2, e := h.path.loadKey(); e != nil || k2 != k {
+		t.Fatal("not restored")
+	}
+	if !h.path.private(filepath.Dir(h.path.Data)) || !h.path.private(h.path.Config) {
+		t.Fatal("private path check")
+	}
+	for _, u := range []string{"https://user:pw@a:42", "http://localhost:0", "https://example.org:8888?q=1", "not a url", "https://example.org:8080/path"} {
+		c.Preferences.Proxy = u
+		if err := h.Save(Revision{Config: c}, &out); err == nil {
+			t.Fatal("proxy accepted")
+		}
+	}
+	cfg.Preferences.Proxy = ""
+	cfg.Preferences.ProxyMode = "direct"
+	if err := h.Save(Revision{Config: cfg, Forget: true}, &out); err != nil || out.HasKey {
+		t.Fatal("forget")
+	}
+	if _, e := os.Stat(h.path.keyFile()); !errors.Is(e, os.ErrNotExist) {
+		t.Fatal("key not removed")
+	}
+	if err := os.Symlink(h.path.configFile(), h.path.keyFile()); err != nil {
+		t.Fatal(err)
+	}
+	if _, e := h.path.loadKey(); e == nil {
+		t.Fatal("symlink accepted")
+	}
+}
+func testCode() string {
+	var b [40]byte
+	rand.Read(b[:32])
+	until := time.Now().Unix() + 500
+	binary.BigEndian.PutUint32(b[32:], uint32(until))
+	check := sha256.Sum256([]byte(fmt.Sprintf("shadow-pair/1\n%s\n%x\n%d", probe.Host, b[:32], until)))
+	copy(b[36:], check[:4])
+	return "SA1-" + base64.RawURLEncoding.EncodeToString(b[:])
+}
+func testWindow(t *testing.T, h *Hub) *rpc.Client {
+	s := rpc.NewServer()
+	if e := s.RegisterName("Hub", h); e != nil {
+		t.Fatal(e)
+	}
+	a, b := net.Pipe()
+	go s.ServeConn(a)
+	c := rpc.NewClient(b)
+	t.Cleanup(func() { c.Close() })
+	return c
+}
+func waitState(t *testing.T, c *rpc.Client, id, status string) View {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		var v View
+		if e := c.Call("Hub.View", id, &v); e != nil {
+			t.Fatal(e)
+		}
+		if v.States[id].Status == status {
+			return v
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("timeout", v.States[id].Status, v.States[id].Failure)
+		}
+		time.Sleep(time.Millisecond * 10)
+	}
+}
+func TestParallelAgentsAndWindowLifetime(t *testing.T) {
+	h := localHub(t)
+	dir := t.TempDir()
+	other := t.TempDir()
+	c := cloneConfig(h.cfg)
+	p := &c.Projects[0]
+	p.Folders = []FolderSpec{{Path: dir}, {Path: other}}
+	p.Agents[0].Policy.Project = true
+	p.Agents = append(p.Agents, newAgent("只读素材"))
+	p.Agents[1].Policy.Media = true
+	p.Agents[1].Policy.Folders[other] = Access{Exclude: true}
+	a, b := p.Agents[0].ID, p.Agents[1].ID
+	secret := strings.Repeat("c", 64)
+	code1, code2 := testCode(), testCode()
+	one, e := notes.ParseInvite(probe.Host, code1, time.Now())
+	if e != nil {
+		t.Fatal(e)
+	}
+	h.runner = func(ctx context.Context, k string, inv notes.Invite, root *os.Root, snap *notes.Snapshot, emit func(notes.Event), media ...*notes.Media) error {
+		if k != secret || root.Name() != dir || (snap != nil) != (inv == one) {
+			return errors.New("wrong key, root or permission")
+		}
+		emit(notes.Event{Stage: "ready", Folder: "."})
+		emit(notes.Event{Stage: "local", Message: inv.Fingerprint()})
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	ui := testWindow(t, h)
+	if e := ui.Call("Hub.Save", Revision{Config: c}, &Settings{}); e != nil {
+		t.Fatal(e)
+	}
+	if e := ui.Call("Hub.Start", StartRequest{ID: a, Code: code1, Key: secret}, &State{}); e != nil {
+		t.Fatal(e)
+	}
+	waitState(t, ui, a, "已连接")
+	if e := ui.Call("Hub.Start", StartRequest{ID: b, Code: code1}, &State{}); e == nil {
+		t.Fatal("code reused")
+	}
+	if e := ui.Call("Hub.Start", StartRequest{ID: b, Code: code2}, &State{}); e != nil {
+		t.Fatal(e)
+	}
+	waitState(t, ui, b, "已连接")
+	ui.Close()
+	ui = testWindow(t, h)
+	var settings Settings
+	if e := ui.Call("Hub.Load", 0, &settings); e != nil || !settings.HasKey {
+		t.Fatal(e)
+	}
+	reopened := waitState(t, ui, b, "已连接")
+	if !reopened.States[a].Live || reopened.States[a].Fingerprint == reopened.States[b].Fingerprint || reopened.States[a].Log != "" || strings.Contains(reopened.States[b].Log, one.Fingerprint()) {
+		t.Fatal("agent state mixed")
+	}
+	settings.Config.Active = b
+	if e := ui.Call("Hub.Save", Revision{Config: settings.Config}, &Settings{}); e != nil {
+		t.Fatal(e)
+	}
+	settings.Config.Projects[0].Agents[1].Policy.Programs = true
+	settings.Config.Projects[0].Agents[1].Policy.Project = true
+	if e := ui.Call("Hub.Save", Revision{Config: settings.Config}, &Settings{}); e == nil {
+		t.Fatal("active grant changed")
+	}
+	if e := ui.Call("Hub.Stop", a, new(int)); e != nil {
+		t.Fatal(e)
+	}
+	if !waitState(t, ui, a, "已断开").States[b].Live {
+		t.Fatal("unrelated agent stopped")
+	}
+	h.shutdown()
+	if waitState(t, ui, b, "已断开").States[b].Live {
+		t.Fatal("quit did not drain workers")
+	}
+	raw, _ := os.ReadFile(h.path.configFile())
+	if strings.Contains(string(raw), code1) || strings.Contains(string(raw), code2) {
+		t.Fatal("pairing code persisted")
+	}
+}
+
+func TestCheckoutDefaults(t *testing.T) {
+	h := localHub(t)
+	root := t.TempDir()
+	exe := filepath.Join(root, "desktop", "dist", "shadow-agent")
+	if len(firstConfig(exe, h.path).Projects[0].Folders) != 0 {
+		t.Fatal("unknown checkout selected")
+	}
+	for _, f := range []string{"desktop/go.mod", "build.sh", "server/vercel.json"} {
+		file := filepath.Join(root, f)
+		if e := os.MkdirAll(filepath.Dir(file), 0700); e != nil {
+			t.Fatal(e)
+		}
+		if e := os.WriteFile(file, []byte("test"), 0600); e != nil {
+			t.Fatal(e)
+		}
+	}
+	cfg := firstConfig(exe, h.path)
+	p, a := cfg.find(cfg.Active)
+	if e := cfg.validate(); e != nil || len(p.Folders) != 1 || p.Folders[0].Path != root || a.Policy.Project || a.Policy.Media || a.Policy.Programs {
+		t.Fatal("invalid initial project", e)
+	}
+}
+
+func TestFolderIsolation(t *testing.T) {
+	root, extra, newDir := FolderSpec{Path: t.TempDir()}, FolderSpec{Path: t.TempDir()}, FolderSpec{Path: t.TempDir()}
+	p := Project{Folders: []FolderSpec{root, extra}, Agents: []Agent{newAgent("A"), newAgent("B")}}
+	p.Agents[1].Policy = Permissions{Project: true, Programs: true, Media: true, Folders: map[string]Access{extra.Path: {Exclude: true}}}
+	p.updateFolders([]FolderSpec{root, extra, newDir})
+	rights := p.Agents[1].Policy
+	if !rights.Programs || !rights.Folders[extra.Path].Exclude || !rights.Folders[newDir.Path].Exclude {
+		t.Fatal("changed permissions or disclosed extra root")
+	}
+	p.updateFolders([]FolderSpec{extra, root, newDir})
+	rights = p.Agents[1].Policy
+	if rights.Project || rights.Programs || rights.Media || len(rights.Folders) != 0 {
+		t.Fatal("new primary inherited another agent's permissions")
+	}
+}

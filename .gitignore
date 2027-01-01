@@ -1,0 +1,47 @@
+# Shadow Agent session directories, local backups and transfer files
+[Ss]hadow-backup-*/
+[Ss]hadow-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]/
+.shadow-*
+shadow-pair-*/
+io.shadowagent.Shadow/
+probe.key
+session.bin
+
+# Local credentials and deployment state
+.env
+.env.*
+!.env.example
+.envrc
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx
+.vercel/
+
+# Desktop builds and test binaries (keep desktop/vendor for offline builds)
+/desktop/dist/
+/desktop/shadow-agent
+/desktop/Shadow-Agent.exe
+*.test
+*.out
+
+# Local dependencies, caches and logs
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+.coverage
+coverage/
+*.log
+
+# Editor and desktop metadata
+.DS_Store
+*.swp
+*.swo
+*~

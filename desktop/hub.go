@@ -1,0 +1,407 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"shadow.local/agent/internal/desk"
+	"shadow.local/agent/internal/diagnostic"
+	"shadow.local/agent/internal/notes"
+	"shadow.local/agent/internal/probe"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Only the desktop user's local IPC endpoint exports these methods. Keys,
+// codes, device tickets and requests are deliberately absent from Config.
+type Selection struct{ Path, Digest string }
+type StartRequest struct {
+	ID, Code, Key string
+	Document      Selection
+	Media         []Selection
+	Diagnostic    bool
+}
+type Decision struct {
+	ID, Request string
+	Accept      bool
+}
+type Review struct {
+	Request, Title, Impact, Body string
+	Draft                        *notes.Proposal
+}
+type Revision struct {
+	Config Config
+	Key    string
+	Forget bool
+}
+type State struct {
+	Live, Diagnostic                          bool
+	Fingerprint, Status, Folder, Log, Failure string
+	Count                                     int
+	Prompt                                    *Review
+}
+type View struct {
+	Version, Tray string
+	HasKey        bool
+	Focus         uint64
+	States        map[string]State
+}
+type Settings struct {
+	Config  Config
+	HasKey  bool
+	Warning string
+}
+type session struct {
+	state    State
+	cancel   context.CancelFunc
+	work     string
+	decision chan bool
+}
+type startFunc func(context.Context, string, notes.Invite, *os.Root, *notes.Snapshot, func(notes.Event), ...*notes.Media) error
+type Hub struct {
+	mu          sync.Mutex
+	path        paths
+	cfg         Config
+	sessions    map[string]*session
+	focus       uint64
+	tray        string
+	closing     bool
+	workers     sync.WaitGroup
+	runner      startFunc
+	keyRevision uint64
+	hasKey      bool
+}
+
+func newHub(p paths) (*Hub, error) {
+	cfg, e := p.load()
+	if e != nil {
+		return nil, e
+	}
+	h := &Hub{path: p, cfg: cfg, sessions: map[string]*session{}, runner: notes.Start, tray: "等待桌面托盘"}
+	if cfg.Preferences.Remember {
+		k, _ := p.loadKey()
+		h.hasKey = k != ""
+	}
+	return h, nil
+}
+func (h *Hub) settings(s *Settings) {
+	s.Config = cloneConfig(h.cfg)
+	h.hasKey = false
+	s.Warning = ""
+	if h.cfg.Preferences.Remember {
+		key, e := h.path.loadKey()
+		h.hasKey = key != ""
+		if e != nil {
+			s.Warning = e.Error()
+		}
+	}
+	s.HasKey = h.hasKey
+}
+func (h *Hub) Load(_ int, s *Settings) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.settings(s)
+	return nil
+}
+func (h *Hub) Focus(_ int, out *int) error { h.mu.Lock(); defer h.mu.Unlock(); h.focus++; return nil }
+func (h *Hub) View(active string, r *View) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	*r = View{Version: desk.Version, Focus: h.focus, Tray: h.tray, States: map[string]State{}}
+	r.HasKey = h.hasKey
+	for id, s := range h.sessions {
+		v := s.state
+		if id != active {
+			v.Log = ""
+			if v.Prompt != nil {
+				v.Prompt = &Review{Request: v.Prompt.Request}
+			}
+		}
+		r.States[id] = v
+	}
+	return nil
+}
+func (h *Hub) Save(req Revision, out *Settings) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	c := req.Config
+	if e := c.validate(); e != nil {
+		return e
+	}
+	for id, s := range h.sessions {
+		if !s.state.Live {
+			continue
+		}
+		p, a := h.cfg.find(id)
+		q, b := c.find(id)
+		if b == nil || !reflect.DeepEqual(p.Folders, q.Folders) || !reflect.DeepEqual(a.Policy, b.Policy) {
+			return errors.New("连接中不能修改该 Agent 权限或项目目录")
+		}
+	}
+	if req.Key != "" && (!c.Preferences.Remember || req.Forget || !probe.ValidKey(req.Key)) {
+		return errors.New("请启用本机保存并核对 64 位小写十六进制口令")
+	}
+	if e := h.path.save(c); e != nil {
+		return e
+	}
+	if req.Forget || !c.Preferences.Remember || req.Key != "" {
+		h.keyRevision++
+		if e := h.path.storeKey(req.Key); e != nil {
+			_ = h.path.save(h.cfg)
+			return e
+		}
+	}
+	h.cfg = cloneConfig(c)
+	for id := range h.sessions {
+		if _, a := c.find(id); a == nil {
+			delete(h.sessions, id)
+		}
+	}
+	h.settings(out)
+	return nil
+}
+func (h *Hub) Start(r StartRequest, out *State) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closing {
+		return errors.New("后台正在退出")
+	}
+	p, a := h.cfg.find(r.ID)
+	if a == nil || len(p.Folders) == 0 {
+		return errors.New("请先选择项目目录")
+	}
+	var invite notes.Invite
+	var e error
+	if !r.Diagnostic {
+		invite, e = notes.ParseInvite(probe.Host, r.Code, time.Now())
+		if e != nil {
+			return e
+		}
+	}
+	for id, s := range h.sessions {
+		if s.state.Live && (id == r.ID || s.work == invite.Work) {
+			return errors.New("此连接或配对码已在使用，请为另一个 Agent 生成独立配对码")
+		}
+	}
+	key := strings.TrimSpace(r.Key)
+	prefs := h.cfg.Preferences
+	if key == "" && prefs.Remember {
+		key, e = h.path.loadKey()
+		h.hasKey = key != ""
+		if e != nil {
+			return e
+		}
+	}
+	if !probe.ValidKey(key) {
+		return errors.New("请先在本机输入有效的 PROBE_KEY")
+	}
+	ctx, e := probe.WithProxy(context.Background(), prefs.ProxyMode, prefs.Proxy)
+	if e != nil {
+		return e
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	s := &session{cancel: cancel, work: invite.Work, state: State{Live: true, Diagnostic: r.Diagnostic, Status: "正在连接"}}
+	if !r.Diagnostic {
+		s.state.Fingerprint = invite.Fingerprint()
+	}
+	h.sessions[r.ID] = s
+	*out = s.state
+	folders, policy, runner, revision := p.Folders, a.Policy, h.runner, h.keyRevision
+	remember := prefs.Remember && r.Key != ""
+	r.Key = ""
+	r.Code = ""
+	h.workers.Add(1)
+	go func() {
+		defer h.workers.Done()
+		defer cancel()
+		ready := func() {
+			// Called under h.mu only after a successful device handshake.
+			if remember && h.keyRevision == revision && h.cfg.Preferences.Remember {
+				if err := h.path.storeKey(key); err != nil {
+					s.log("连接成功，但无法在本机保存口令")
+				} else {
+					h.hasKey = true
+					h.keyRevision++
+				}
+			}
+			remember = false
+			key = ""
+		}
+		err := h.run(ctx, s, folders, policy, invite, r, key, runner, ready)
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		s.state.Live = false
+		s.state.Prompt = nil
+		s.state.Status = "已断开"
+		s.work = ""
+		if err != nil && ctx.Err() == nil {
+			s.state.Failure = err.Error()
+			s.state.Status = "已停止"
+			s.log(err.Error())
+		} else {
+			s.log("会话已结束")
+		}
+	}()
+	return nil
+}
+func (s *session) log(msg string) {
+	t := time.Now().Format("15:04:05") + "   " + msg + "\n" + s.state.Log
+	if len(t) > 18000 {
+		t = t[:strings.LastIndexByte(t[:18000], '\n')+1]
+	}
+	s.state.Log = t
+}
+func (h *Hub) review(ctx context.Context, s *session, q Review) bool {
+	ch := make(chan bool, 1)
+	h.mu.Lock()
+	if ctx.Err() != nil || s.state.Prompt != nil {
+		h.mu.Unlock()
+		return false
+	}
+	s.state.Prompt = &q
+	s.decision = ch
+	s.log("等待本机确认 · " + q.Title)
+	h.mu.Unlock()
+	defer func() { h.mu.Lock(); s.state.Prompt = nil; s.decision = nil; h.mu.Unlock() }()
+	select {
+	case v := <-ch:
+		return v && ctx.Err() == nil
+	case <-ctx.Done():
+		return false
+	}
+}
+func (h *Hub) Decide(d Decision, ok *bool) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s := h.sessions[d.ID]
+	if s == nil || s.state.Prompt == nil || d.Request != s.state.Prompt.Request || s.decision == nil {
+		return errors.New("请求已经结束")
+	}
+	s.decision <- d.Accept
+	s.decision = nil
+	*ok = true
+	return nil
+}
+func (h *Hub) Stop(id string, _ *int) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for key, s := range h.sessions {
+		if s.state.Live && (id == key || id == "*") {
+			s.state.Status = "正在断开"
+			s.cancel()
+		}
+	}
+	return nil
+}
+func (h *Hub) shutdown() {
+	h.mu.Lock()
+	h.closing = true
+	h.mu.Unlock()
+	h.Stop("*", nil)
+	h.workers.Wait()
+}
+func (h *Hub) run(ctx context.Context, s *session, folders []FolderSpec, v Permissions, inv notes.Invite, r StartRequest, key string, runner startFunc, ready func()) error {
+	var roots []notes.Folder
+	var receive []*os.Root
+	defer func() { closeFolders(roots) }()
+	for i, f := range folders {
+		rights := v.Folders[f.Path]
+		if i > 0 && (rights.Exclude || f.External && !v.External) {
+			continue
+		}
+		path, e := filepath.EvalSymlinks(f.Path)
+		if e != nil || path != f.Path || h.path.private(path) {
+			return fmt.Errorf("请重新选择目录 r%d，应用私有目录不能共享", i+1)
+		}
+		root, e := os.OpenRoot(path)
+		if e != nil {
+			return e
+		}
+		roots = append(roots, notes.Folder{Root: root, External: f.External, MediaOnly: rights.MediaOnly})
+		if rights.Receive && !f.External {
+			receive = append(receive, root)
+		}
+		if r.Diagnostic {
+			break
+		}
+	}
+	if len(roots) == 0 {
+		return errors.New("没有可用目录")
+	}
+	if e := notes.ValidateFolders(roots); e != nil {
+		return e
+	}
+	primary := roots[0].Root
+	if r.Diagnostic {
+		return probe.Connect(ctx, key, func(c context.Context) (diagnostic.Receipt, error) { return desk.Measure(c, primary, nil) }, func(ev probe.Event) {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			s.state.Count = ev.Count
+			s.state.Status = "自检中"
+			if ev.Stage == "ready" {
+				ready()
+			}
+			s.log(fmt.Sprintf("自检 %d / 10 · %s", ev.Count, ev.Stage))
+		})
+	}
+	ctx = notes.WithFolders(ctx, roots[1:])
+	ctx = notes.WithReceivers(ctx, receive...)
+	if v.External {
+		ctx = notes.WithExternal(ctx)
+	}
+	if v.Media {
+		ctx = notes.WithMediaFolder(ctx)
+	}
+	if v.Programs {
+		ctx = notes.WithProjectPrograms(ctx)
+	}
+	if v.Admin {
+		ctx = notes.WithAdminRequests(ctx, func(c context.Context, id string, op notes.AdminAction) bool {
+			return h.review(c, s, Review{id, op.Title, op.Effect, "/usr/bin/pkexec --disable-internal-agent\n" + op.Command(), nil})
+		}, func(m string) { h.mu.Lock(); defer h.mu.Unlock(); s.log(m) })
+		ctx = notes.WithProposals(ctx, func(c context.Context, id string, d notes.Proposal) bool {
+			return h.review(c, s, Review{id, "核对命令草稿", "导入后请在本机检查参数。", d.Preview, &d})
+		})
+	}
+	var input *notes.Snapshot
+	if v.Project {
+		input = notes.Project(v.Build)
+	} else if r.Document.Path != "" {
+		doc, e := notes.Select(ctx, primary, r.Document.Path)
+		if e != nil || doc.Digest() != r.Document.Digest {
+			return errors.New("文档已变更，请重新选择")
+		}
+		input = doc
+	}
+	var media []*notes.Media
+	defer func() { closeMedia(media) }()
+	for i, m := range r.Media {
+		item, e := notes.OpenMedia(ctx, m.Path, i+1)
+		if e != nil {
+			return e
+		}
+		media = append(media, item)
+		if item.Digest != m.Digest {
+			return errors.New("媒体已变化，请重新选择")
+		}
+	}
+	return runner(ctx, key, inv, primary, input, func(ev notes.Event) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		switch ev.Stage {
+		case "ready":
+			ready()
+			s.state.Status = "已连接"
+			s.state.Folder = ev.Folder
+			s.log("已授权 · " + inv.Fingerprint())
+		case "sent":
+			s.state.Count = ev.Count
+		case "local", "partial", "batch":
+			s.log(ev.Message)
+		}
+	}, media...)
+}

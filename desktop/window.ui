@@ -1,0 +1,2165 @@
+<?xml version='1.0' encoding='utf-8'?>
+<interface>
+  <object class="GtkWindow" id="window">
+    <property name="title">Shadow Agent</property>
+    <property name="default-width">1072</property>
+    <property name="default-height">756</property>
+    <style>
+      <class name="app" />
+    </style>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">0</property>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">5</property>
+            <property name="width-request">221</property>
+            <style>
+              <class name="sidebar" />
+            </style>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">10</property>
+                <style>
+                  <class name="logo" />
+                </style>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">☾</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="moon" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">Shadow</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="brand" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">工作台</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="category" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="navtools">
+                <style>
+                  <class name="nav" />
+                </style>
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">13</property>
+                    <child>
+                      <object class="GtkImage">
+                        <property name="icon-name">network-transmit-receive-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">远程工具</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="navhome">
+                <style>
+                  <class name="nav" />
+                </style>
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">13</property>
+                    <child>
+                      <object class="GtkImage">
+                        <property name="icon-name">network-wired-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">连接与自检</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="navfiles">
+                <style>
+                  <class name="nav" />
+                </style>
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">13</property>
+                    <child>
+                      <object class="GtkImage">
+                        <property name="icon-name">folder-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">文件</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="navrun">
+                <style>
+                  <class name="nav" />
+                </style>
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">horizontal</property>
+                    <property name="spacing">13</property>
+                    <child>
+                      <object class="GtkImage">
+                        <property name="icon-name">utilities-terminal-symbolic</property>
+                        <property name="pixel-size">18</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">命令</property>
+                        <property name="xalign">0</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">4</property>
+                <style>
+                  <class name="toolsbar" />
+                </style>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">项目</property>
+                    <property name="xalign">0</property>
+                    <property name="hexpand">true</property>
+                    <style>
+                      <class name="category" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="newProject">
+                    <property name="label">＋ 项目</property>
+                    <style>
+                      <class name="sidebtn" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="newAgent">
+                    <property name="label">＋ Agent</property>
+                    <style>
+                      <class name="sidebtn" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkScrolledWindow">
+                <property name="vexpand">true</property>
+                <property name="hscrollbar-policy">never</property>
+                <property name="min-content-height">90</property>
+                <style>
+                  <class name="treeArea" />
+                </style>
+                <child>
+                  <object class="GtkListBox" id="tree">
+                    <property name="selection-mode">single</property>
+                    <property name="activate-on-single-click">true</property>
+                    <style>
+                      <class name="tree" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">6</property>
+                <style>
+                  <class name="toolsbar" />
+                </style>
+                <child>
+                  <object class="GtkButton" id="manageAgent">
+                    <property name="label">管理项目</property>
+                    <property name="hexpand">true</property>
+                    <style>
+                      <class name="sidebtn" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="settingsOpen">
+                    <property name="label">⚙  设置</property>
+                    <property name="hexpand">true</property>
+                    <style>
+                      <class name="sidebtn" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">6</property>
+                <style>
+                  <class name="device" />
+                </style>
+                <child>
+                  <object class="GtkLabel" id="onlineCount">
+                    <property name="label">设备状态</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="category" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="haltTools">
+                    <property name="label">断开工具会话</property>
+                    <property name="visible">false</property>
+                    <style>
+                      <class name="danger" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="chip">
+                    <property name="label">未连接</property>
+                    <property name="xalign">0</property>
+                    <property name="halign">start</property>
+                    <style>
+                      <class name="chip" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">Shadow Agent   0.20.0</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="small" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="trayHint">
+                    <property name="label">后台在线</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="small" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">0</property>
+            <property name="hexpand">true</property>
+            <style>
+              <class name="right" />
+            </style>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">10</property>
+                <style>
+                  <class name="toolbar" />
+                </style>
+                <child>
+                  <object class="GtkImage">
+                    <property name="icon-name">folder-open-symbolic</property>
+                    <property name="pixel-size">20</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">3</property>
+                    <property name="hexpand">true</property>
+                    <child>
+                      <object class="GtkLabel" id="folderSummary">
+                        <property name="label">工作区 · 暂无目录</property>
+                        <property name="xalign">0</property>
+                        <style>
+                          <class name="small" />
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="path">
+                        <property name="label">尚未选择工作目录</property>
+                        <property name="xalign">0</property>
+                        <property name="ellipsize">middle</property>
+                        <property name="width-chars">6</property>
+                        <property name="max-width-chars">35</property>
+                        <property name="hexpand">true</property>
+                        <property name="selectable">true</property>
+                        <style>
+                          <class name="folder" />
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="manage">
+                    <property name="label">管理目录</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="choose">
+                    <property name="label">＋ 添加目录</property>
+                    <style>
+                      <class name="plain" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStack" id="stack">
+                <property name="vexpand">true</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="stage" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">10</property>
+                <style>
+                  <class name="statusbar" />
+                </style>
+                <child>
+                  <object class="GtkLabel" id="foot">
+                    <property name="label">就绪</property>
+                    <property name="xalign">0</property>
+                    <property name="hexpand">true</property>
+                    <property name="ellipsize">end</property>
+                    <property name="width-chars">12</property>
+                    <property name="max-width-chars">70</property>
+                    <property name="selectable">true</property>
+                    <style>
+                      <class name="foot" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="discard">
+                    <property name="label">放弃修改</property>
+                    <property name="visible">false</property>
+                    <style>
+                      <class name="danger" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <property name="icon-name">io.shadowagent.Shadow</property>
+  </object>
+  <object class="GtkBox" id="home">
+    <property name="orientation">vertical</property>
+    <property name="spacing">18</property>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">5</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">连接与自检</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="headline" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">先验证本机工具，再与已配对的 Work 进行签名联调。</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">64</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">14</property>
+        <style>
+          <class name="panel" />
+        </style>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">10</property>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">5</property>
+                <property name="hexpand">true</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">本机工具</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="heading" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">在工作目录内临时写入、读回并运行自身的 --version。</property>
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
+                    <property name="max-width-chars">38</property>
+                    <style>
+                      <class name="sub" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="test">
+                <property name="label">本机自检</property>
+                <property name="valign">center</property>
+                <style>
+                  <class name="plain" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSeparator" />
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">10</property>
+            <property name="homogeneous">true</property>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">4</property>
+                <property name="hexpand">true</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">文件写入</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="small" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="wstep">
+                    <property name="label">未测试</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="step" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">4</property>
+                <property name="hexpand">true</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">文件读取</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="small" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="rstep">
+                    <property name="label">未测试</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="step" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">4</property>
+                <property name="hexpand">true</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">命令运行</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="small" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="cstep">
+                    <property name="label">未测试</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="step" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">4</property>
+                <property name="hexpand">true</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">清理临时文件</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="small" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="cleanstep">
+                    <property name="label">未测试</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="step" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">13</property>
+        <style>
+          <class name="panel" />
+        </style>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">10</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">Work 联调</property>
+                <property name="xalign">0</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="heading" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="round">
+                <property name="label">0 / 10</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="pill" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">shadow-vercel-drop-v0.vercel.app     ·     ded4a51d6f17</property>
+            <property name="xalign">0</property>
+            <property name="selectable">true</property>
+            <property name="wrap">true</property>
+            <style>
+              <class name="mono" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">10</property>
+            <child>
+              <object class="GtkEntry" id="secret">
+                <property name="hexpand">true</property>
+                <property name="placeholder-text">在本机输入 PROBE_KEY</property>
+                <property name="visibility">false</property>
+                <property name="input-purpose">password</property>
+                <property name="max-length">128</property>
+                <style>
+                  <class name="input" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="connect">
+                <property name="label">开启联调</property>
+                <style>
+                  <class name="primary" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="disconnect">
+                <property name="label">断开</property>
+                <property name="visible">false</property>
+                <style>
+                  <class name="danger" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="network">
+            <property name="label">等待开启</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">62</property>
+            <property name="selectable">true</property>
+            <style>
+              <class name="net" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">首轮执行固定自检。新版服务会收到四项状态和耗时，不含路径、文件或命令输出。限 5 分钟、10 轮，可随时断开。</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">56</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+  <object class="GtkBox" id="files">
+    <property name="orientation">vertical</property>
+    <property name="spacing">14</property>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">5</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">文件</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="headline" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">编辑 1 MiB 以内的 UTF-8 文本。更大的文件可直接选择「共享副本」。</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">64</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">10</property>
+        <child>
+          <object class="GtkEntry" id="name">
+            <property name="hexpand">true</property>
+            <property name="placeholder-text">相对路径，例如 notes.txt</property>
+            <style>
+              <class name="input" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="read">
+            <property name="label">读取或新建</property>
+            <style>
+              <class name="plain" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="save">
+            <property name="label">保存</property>
+            <style>
+              <class name="primary" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">12</property>
+        <property name="vexpand">true</property>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">8</property>
+            <property name="width-request">175</property>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">5</property>
+                <child>
+                  <object class="GtkButton" id="up">
+                    <property name="label">上一级</property>
+                    <style>
+                      <class name="minor" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="refresh">
+                    <property name="label">刷新</property>
+                    <style>
+                      <class name="minor" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="location">
+                <property name="label">.</property>
+                <property name="xalign">0</property>
+                <property name="ellipsize">middle</property>
+                <property name="width-chars">6</property>
+                <property name="max-width-chars">35</property>
+                <property name="hexpand">true</property>
+                <property name="selectable">true</property>
+                <style>
+                  <class name="small" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkScrolledWindow">
+                <property name="vexpand">true</property>
+                <property name="min-content-width">155</property>
+                <property name="hscrollbar-policy">never</property>
+                <style>
+                  <class name="canvas" />
+                </style>
+                <child>
+                  <object class="GtkListBox" id="items">
+                    <property name="selection-mode">single</property>
+                    <property name="activate-on-single-click">true</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">8</property>
+            <property name="hexpand">true</property>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">10</property>
+                <child>
+                  <object class="GtkLabel" id="filename">
+                    <property name="label">请选择文件或输入新路径</property>
+                    <property name="xalign">0</property>
+                    <property name="ellipsize">middle</property>
+                    <property name="width-chars">6</property>
+                    <property name="max-width-chars">35</property>
+                    <property name="hexpand">true</property>
+                    <property name="selectable">true</property>
+                    <style>
+                      <class name="sub" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="snapshot">
+                    <property name="label">共享副本</property>
+                    <style>
+                      <class name="minor" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="reset">
+                    <property name="label">还原</property>
+                    <style>
+                      <class name="minor" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkScrolledWindow">
+                <property name="vexpand">true</property>
+                <property name="min-content-width">300</property>
+                <style>
+                  <class name="canvas" />
+                </style>
+                <child>
+                  <object class="GtkTextView" id="editor">
+                    <property name="editable">true</property>
+                    <property name="monospace">true</property>
+                    <property name="cursor-visible">true</property>
+                    <property name="wrap-mode">word-char</property>
+                    <property name="top-margin">12</property>
+                    <property name="bottom-margin">12</property>
+                    <property name="left-margin">14</property>
+                    <property name="right-margin">14</property>
+                    <property name="pixels-below-lines">3</property>
+                    <style>
+                      <class name="editor" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+  <object class="GtkBox" id="run">
+    <property name="orientation">vertical</property>
+    <property name="spacing">15</property>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">5</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">命令</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="headline" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">核对程序和参数。只有你在本机点击运行后，命令才会执行。</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">64</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <style>
+          <class name="panel" />
+        </style>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">程序和参数</property>
+                <property name="hexpand">true</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="heading" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="discardProposal">
+                <property name="visible">false</property>
+                <property name="label">撤下草稿</property>
+                <style>
+                  <class name="minor" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkCheckButton" id="localAdmin">
+                <property name="label">以管理员身份运行一次 · polkit</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="adminHint">
+            <property name="visible">false</property>
+            <property name="label">仅限本机系统程序 · 使用绝对路径 · 不授予远程权限</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">10</property>
+            <child>
+              <object class="GtkEntry" id="line">
+                <property name="hexpand">true</property>
+                <property name="placeholder-text">例如 git --version</property>
+                <style>
+                  <class name="input" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="start">
+                <property name="label">运行</property>
+                <style>
+                  <class name="primary" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="stop">
+                <property name="label">停止</property>
+                <property name="visible">false</property>
+                <style>
+                  <class name="danger" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">导入草稿不会执行命令。管理员模式通过 polkit 授权，仅用于本次运行。程序输出只在本机显示。</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">60</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">10</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">运行结果</property>
+            <property name="xalign">0</property>
+            <property name="hexpand">true</property>
+            <style>
+              <class name="heading" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">30 秒超时   ·   最多 128 KiB</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="small" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="vexpand">true</property>
+        <style>
+          <class name="canvas" />
+        </style>
+        <child>
+          <object class="GtkTextView" id="output">
+            <property name="editable">false</property>
+            <property name="monospace">true</property>
+            <property name="cursor-visible">false</property>
+            <property name="wrap-mode">word-char</property>
+            <property name="top-margin">12</property>
+            <property name="bottom-margin">12</property>
+            <property name="left-margin">14</property>
+            <property name="right-margin">14</property>
+            <property name="pixels-below-lines">3</property>
+            <style>
+              <class name="editor" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel" id="exit">
+        <property name="label">尚未运行</property>
+        <property name="xalign">0</property>
+        <property name="selectable">true</property>
+        <property name="wrap">true</property>
+        <property name="max-width-chars">60</property>
+        <style>
+          <class name="sub" />
+        </style>
+      </object>
+    </child>
+  </object>
+  <object class="GtkBox" id="tools">
+    <property name="orientation">vertical</property>
+    <property name="spacing">8</property>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">8</property>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">5</property>
+            <child>
+              <object class="GtkLabel" id="peerTitle">
+                <property name="label">远程工具</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="headline" />
+                </style>
+                <property name="ellipsize">end</property>
+                <property name="max-width-chars">22</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">请核对配对指纹和目录。关窗后连接继续。</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="max-width-chars">64</property>
+                <style>
+                  <class name="sub" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <property name="hexpand">true</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkCheckButton" id="projectPrograms">
+            <property name="label">项目自主运行</property>
+            <property name="tooltip-text">在线 Agent 可在已选项目中直接运行程序，读写和删除项目内的文件，包括隐藏文件。程序不能联网，不共享桌面会话。断开后停止。</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="toolsCount">
+            <property name="label">已完成 0 项</property>
+            <property name="xalign">0</property>
+            <property name="valign">center</property>
+            <style>
+              <class name="pill" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <style>
+          <class name="panel" />
+        </style>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">当前 Agent 权限</property>
+                <property name="xalign">0</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="heading" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">后台运行   ·   权限自动保存</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="small" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">读写</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="scope" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">默认仅会话文本。项目模式会把源码经中继传输并原地保存修改。</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="sub" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">运行</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="scope" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">版本、统计、排序。预设构建使用临时副本，程序禁止联网。</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="sub" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkLabel" id="snapshotName">
+                <property name="label">没有共享原文件。可在「文件」页选择「共享副本」。</property>
+                <property name="xalign">0</property>
+                <property name="ellipsize">middle</property>
+                <property name="width-chars">6</property>
+                <property name="max-width-chars">35</property>
+                <property name="hexpand">true</property>
+                <property name="selectable">true</property>
+                <style>
+                  <class name="sub" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="clearSnap">
+                <property name="label">移除副本</property>
+                <property name="visible">false</property>
+                <style>
+                  <class name="minor" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSeparator" />
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">文本和媒体经 Vercel 中继并短暂缓存。请勿共享密钥或隐私信息。</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">56</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">10</property>
+            <child>
+              <object class="GtkEntry" id="pairCode">
+                <property name="hexpand">true</property>
+                <property name="placeholder-text">粘贴 agent 提供的 SA1- 配对码</property>
+                <property name="max-length">256</property>
+                <style>
+                  <class name="input" />
+                  <class name="mono" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="pairFingerprint">
+                <property name="label">等待配对码</property>
+                <property name="width-chars">14</property>
+                <style>
+                  <class name="mono" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkEntry" id="toolsKey">
+                <property name="hexpand">true</property>
+                <property name="placeholder-text">本机口令 PROBE_KEY（请勿发送给 agent）</property>
+                <property name="visibility">false</property>
+                <property name="input-purpose">password</property>
+                <property name="max-length">128</property>
+                <style>
+                  <class name="input" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="authorize">
+                <property name="label">授权并开启</property>
+                <style>
+                  <class name="primary" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="endTools">
+                <property name="label">断开</property>
+                <property name="visible">false</property>
+                <style>
+                  <class name="danger" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">shadow-vercel-drop-v0.vercel.app</property>
+                <property name="xalign">0</property>
+                <property name="ellipsize">end</property>
+                <property name="width-chars">16</property>
+                <property name="max-width-chars">52</property>
+                <property name="hexpand">true</property>
+                <property name="selectable">true</property>
+                <style>
+                  <class name="mono" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="showTools">
+                <property name="label">查看文件</property>
+                <property name="visible">false</property>
+                <style>
+                  <class name="minor" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="spacing">10</property>
+        <child>
+          <object class="GtkCheckButton" id="projectMode">
+            <property name="label">项目读写及移除</property>
+            <property name="tooltip-text">允许读写项目文本并将匹配版本的文件移到本机备份目录。</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkCheckButton" id="folderMedia">
+            <property name="label">共享媒体只读</property>
+            <property name="tooltip-text">会话期间可自动读取工作区各目录内的照片、音频和视频原件，包含新加入的文件。断开后停止。</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkCheckButton" id="externalMode">
+            <property name="label">只读外部目录</property>
+            <property name="tooltip-text">仅限管理目录中单独添加的外部文件夹，按当前用户权限读取配置、日志和文本，不能修改或构建。</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkCheckButton" id="allowAdmin">
+            <property name="label">允许管理员请求</property>
+            <property name="tooltip-text">允许 Agent 申请单项操作，或发送自定义命令草稿。草稿需要你在本机导入并选择是否运行。</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkCheckButton" id="buildMode">
+            <property name="label">隔离构建和测试</property>
+            <property name="sensitive">false</property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="spacing">10</property>
+        <child>
+          <object class="GtkButton" id="pickMedia">
+            <property name="label">添加媒体…</property>
+            <style>
+              <class name="minor" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="mediaState">
+            <property name="label">可另选照片、音频或视频</property>
+            <property name="ellipsize">end</property>
+            <property name="xalign">0</property>
+            <property name="max-width-chars">22</property>
+            <property name="hexpand">true</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="receiveSummary">
+            <property name="label">未开启媒体接收</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="clearMedia">
+            <property name="label">清空</property>
+            <style>
+              <class name="minor" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">horizontal</property>
+        <property name="spacing">16</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">调用记录</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="toolsState">
+            <property name="label">尚未开启</property>
+            <property name="xalign">0</property>
+            <property name="ellipsize">middle</property>
+            <property name="width-chars">6</property>
+            <property name="max-width-chars">35</property>
+            <property name="hexpand">true</property>
+            <property name="selectable">true</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="vexpand">true</property>
+        <property name="min-content-height">80</property>
+        <style>
+          <class name="canvas" />
+        </style>
+        <child>
+          <object class="GtkTextView" id="toolLog">
+            <property name="editable">false</property>
+            <property name="monospace">true</property>
+            <property name="cursor-visible">false</property>
+            <property name="wrap-mode">word-char</property>
+            <property name="top-margin">12</property>
+            <property name="bottom-margin">12</property>
+            <property name="left-margin">14</property>
+            <property name="right-margin">14</property>
+            <property name="pixels-below-lines">3</property>
+            <style>
+              <class name="editor" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+  <object class="GtkBox" id="roots">
+    <property name="orientation">vertical</property>
+    <property name="spacing">16</property>
+    <child>
+      <object class="GtkBox">
+        <property name="spacing">12</property>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">项目目录</property>
+            <property name="xalign">0</property>
+            <property name="hexpand">true</property>
+            <style>
+              <class name="headline" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="addExternal">
+            <property name="label">＋ 添加外部目录</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="doneRoots">
+            <property name="label">返回远程工具</property>
+            <style>
+              <class name="primary" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel">
+        <property name="label">外部目录须在远程工具页开启「只读外部目录」。只共享文本，不继承项目或媒体权限。</property>
+        <property name="xalign">0</property>
+        <property name="wrap">true</property>
+        <style>
+          <class name="sub" />
+        </style>
+      </object>
+    </child>
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="vexpand">true</property>
+        <property name="hscrollbar-policy">never</property>
+        <style>
+          <class name="canvas" />
+        </style>
+        <child>
+          <object class="GtkListBox" id="rootList">
+            <property name="selection-mode">single</property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkLabel" id="rootDetails">
+        <property name="xalign">0</property>
+        <property name="wrap">true</property>
+        <property name="wrap-mode">char</property>
+        <property name="max-width-chars">64</property>
+        <property name="selectable">true</property>
+        <style>
+          <class name="mono" />
+        </style>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="spacing">10</property>
+        <child>
+          <object class="GtkButton" id="promote">
+            <property name="label">设为主目录</property>
+            <style>
+              <class name="minor" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="receiveRoot">
+            <property name="label">允许接收媒体</property>
+            <style>
+              <class name="minor" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="excludeRoot">
+            <property name="label">排除此目录</property>
+            <style>
+              <class name="minor" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="limitRoot">
+            <property name="label">仅共享媒体</property>
+            <style>
+              <class name="minor" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="hexpand">true</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="removeRoot">
+            <property name="label">移出列表</property>
+            <style>
+              <class name="danger" />
+              <class name="minor" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">8</property>
+        <style>
+          <class name="panel" />
+        </style>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">目录权限</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">主目录用于文件页和本机命令。「仅媒体」禁止项目读写和构建。「允许接收媒体」独立生效，授权后可在所选目录及子目录新建图片、音频和视频，不覆盖原件。</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">55</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">目录清单归项目所有。排除、仅媒体和接收权限仅作用于当前 Agent。移出目录不会删除文件。</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+  <object class="GtkWindow" id="adminReview">
+    <property name="transient-for">window</property>
+    <property name="modal">true</property>
+    <property name="hide-on-close">true</property>
+    <property name="title">Shadow Agent · 管理员请求</property>
+    <property name="default-width">548</property>
+    <style>
+      <class name="app" />
+    </style>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">14</property>
+        <style>
+          <class name="panel" />
+        </style>
+        <child>
+          <object class="GtkLabel" id="adminSource">
+            <property name="xalign">0</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="adminTitle">
+            <property name="xalign">0</property>
+            <style>
+              <class name="headline" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="adminImpact">
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkScrolledWindow">
+            <property name="hscrollbar-policy">never</property>
+            <property name="propagate-natural-height">true</property>
+            <property name="max-content-height">272</property>
+            <child>
+              <object class="GtkLabel" id="adminCommand">
+                <property name="max-width-chars">58</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="wrap-mode">word-char</property>
+                <style>
+                  <class name="mono" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkSeparator" />
+        </child>
+        <child>
+          <object class="GtkLabel" id="adminFoot">
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="label">仅批准这一次操作。请只在系统认证窗口中输入密码。</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">10</property>
+            <property name="halign">end</property>
+            <child>
+              <object class="GtkButton" id="adminDisconnect">
+                <property name="label">拒绝并断开</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="adminReject">
+                <property name="label">拒绝</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="adminAccept">
+                <property name="label">继续认证</property>
+                <style>
+                  <class name="primary" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+  <object class="GtkLabel" id="themeSample">
+    <property name="label">A</property>
+  </object>
+  <object class="GtkWindow" id="settings">
+    <property name="title">Shadow Agent · 设置</property>
+    <property name="default-width">580</property>
+    <property name="transient-for">window</property>
+    <property name="modal">true</property>
+    <property name="hide-on-close">true</property>
+    <property name="resizable">false</property>
+    <style>
+      <class name="app" />
+    </style>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">13</property>
+        <style>
+          <class name="dialog-body" />
+        </style>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">9</property>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">设置</property>
+                <property name="xalign">0</property>
+                <property name="hexpand">true</property>
+                <style>
+                  <class name="headline" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">全局  /  所有项目</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="pill" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">9</property>
+            <style>
+              <class name="panel" />
+            </style>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">外观与启动</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="heading" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">12</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">主题</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="sub" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkComboBoxText" id="theme">
+                    <items>
+                      <item>跟随系统</item>
+                      <item>浅色</item>
+                      <item>深色</item>
+                    </items>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">文字大小</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="sub" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkComboBoxText" id="font">
+                    <items>
+                      <item>12 px</item>
+                      <item>13 px</item>
+                      <item>14 px</item>
+                      <item>15 px</item>
+                      <item>16 px</item>
+                      <item>17 px</item>
+                      <item>18 px</item>
+                      <item>19 px</item>
+                      <item>20 px</item>
+                    </items>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkCheckButton" id="compact">
+                    <property name="label">紧凑布局</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkCheckButton" id="restore">
+                <property name="label">重新打开时恢复上次选中的 Agent</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">9</property>
+            <style>
+              <class name="panel" />
+            </style>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">中继连接</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="heading" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">9</property>
+                <child>
+                  <object class="GtkComboBoxText" id="proxyMode">
+                    <items>
+                      <item>系统环境变量</item>
+                      <item>直接连接</item>
+                      <item>手动代理</item>
+                    </items>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkEntry" id="proxy">
+                    <property name="placeholder-text">例如 socks5://127.0.0.1:1080</property>
+                    <property name="hexpand">true</property>
+                    <style>
+                      <class name="input" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">HTTP、HTTPS 或 SOCKS5。仅影响之后建立的中继连接。</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="small" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">9</property>
+            <style>
+              <class name="panel" />
+            </style>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">9</property>
+                <child>
+                  <object class="GtkLabel">
+                    <property name="label">本机口令</property>
+                    <property name="xalign">0</property>
+                    <property name="hexpand">true</property>
+                    <style>
+                      <class name="heading" />
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="keyState">
+                    <property name="label">未保存</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="pill" />
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkCheckButton" id="remember">
+                <property name="label">在此账户保存 PROBE_KEY，成功连接后自动记住</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkEntry" id="saveKey">
+                <property name="placeholder-text">留空沿用本机口令，输入新口令可替换</property>
+                <property name="hexpand">true</property>
+                <property name="visibility">false</property>
+                <property name="input-purpose">password</property>
+                <property name="max-length">128</property>
+                <style>
+                  <class name="input" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkCheckButton" id="forget">
+                <property name="label">清除已保存的口令</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel">
+                <property name="label">仅本机保存为权限 0600 的明文文件。配对码和会话凭据不写入设置。</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="max-width-chars">56</property>
+                <style>
+                  <class name="small" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="settingsError">
+            <property name="label" />
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">50</property>
+            <style>
+              <class name="foot" />
+              <class name="error" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">9</property>
+            <child>
+              <object class="GtkButton" id="defaults">
+                <property name="label">恢复默认选项</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">9</property>
+                <property name="hexpand">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="dismiss">
+                <property name="label">取消</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="saveSettings">
+                <property name="label">保存设置</property>
+                <style>
+                  <class name="primary" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+  <object class="GtkWindow" id="profileEditor">
+    <property name="title">Shadow Agent · 管理项目</property>
+    <property name="default-width">445</property>
+    <property name="transient-for">window</property>
+    <property name="modal">true</property>
+    <property name="hide-on-close">true</property>
+    <property name="resizable">false</property>
+    <style>
+      <class name="app" />
+    </style>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">13</property>
+        <style>
+          <class name="dialog-body" />
+        </style>
+        <child>
+          <object class="GtkLabel" id="editTitle">
+            <property name="label">管理项目</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="headline" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="projectCaption">
+            <property name="label">项目名称</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkEntry" id="projectName">
+            <property name="placeholder-text">例如 Shadow Agent</property>
+            <property name="hexpand">true</property>
+            <property name="max-length">48</property>
+            <style>
+              <class name="input" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">Agent 名称</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="heading" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkEntry" id="agentName">
+            <property name="placeholder-text">例如 开发助手</property>
+            <property name="hexpand">true</property>
+            <property name="max-length">48</property>
+            <style>
+              <class name="input" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="editorHint">
+            <property name="label">项目内共用目录清单。每个 Agent 都有单独的配对、权限和会话记录。</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">39</property>
+            <style>
+              <class name="sub" />
+            </style>
+          </object>
+        </child>
+        <child>
+        <object class="GtkButton" id="dropMissing"><property name="label">清除失效目录并重置项目权限</property></object>
+      </child>
+      <child>
+          <object class="GtkCheckButton" id="confirmRemove">
+            <property name="label">确认移除配置，保留本机文件</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="profileError">
+            <property name="label" />
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="max-width-chars">40</property>
+            <style>
+              <class name="foot" />
+              <class name="error" />
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">9</property>
+            <child>
+              <object class="GtkButton" id="removeAgent">
+                <property name="label">移除 Agent</property>
+                <style>
+                  <class name="danger" />
+                  <class name="minor" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="removeProject">
+                <property name="label">移除项目</property>
+                <style>
+                  <class name="danger" />
+                  <class name="minor" />
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="orientation">horizontal</property>
+                <property name="spacing">9</property>
+                <property name="hexpand">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="cancelProfile">
+                <property name="label">取消</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="saveProfile">
+                <property name="label">保存</property>
+                <style>
+                  <class name="primary" />
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+</interface>

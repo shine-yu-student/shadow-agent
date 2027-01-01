@@ -1,0 +1,81 @@
+window.app { background: #f6f7fb; color:#242139; font-size:14px; }
+.app .sidebar { background:#26233f; color:#e7e5fc; padding:23px 15px 20px; }
+.app .logo { margin:2px 10px 32px; }
+.app .brand { font-size:24px; font-weight:800; color:#fbfaff; }
+.app .moon { font-size:29px; font-weight:bold; color:#d8c9ff; }
+.app .category {color:#b4b0cf; font-size:12px; font-weight:600; margin:0 11px 7px;}
+.app button {background-image:none; box-shadow:none; border:1px solid #dcdce7; border-radius:9px; color:#43395e; text-shadow:none; background-color:#ffffff; padding:8px 15px; font-weight:600; min-height:21px;}
+.app button:hover {background-color:#f0ebff; border-color:#bcb1f2;}
+.app button:active {background-color:#e7e0fb;}
+.app button:disabled {opacity:0.55;}
+.app button:focus-visible {outline:2px solid #9c8cf3;outline-offset:1px;}
+.app button.nav {color:#dbd8ef; border:0; background:transparent; padding:12px 14px; font-weight:500;}
+.app button.nav:hover {background:#383352;}
+.app button.nav.active {background:#55498a; color:#ffffff; font-weight:bold;}
+.app button.primary {background:#654ac4; border-color:#654ac4; color:#fff;}
+.app button.primary:hover {background:#5638b1;}
+.app button.danger {background:#fff1ef; border-color:#f3cecc; color:#aa313b;}
+.app button.minor {font-size:13px; padding:4px 11px;min-height:19px;}
+.app .device {margin:0 10px;}
+.app .device .category {margin:0;}
+.app .device .small {color:#b2acca;}
+.app .chip {padding:5px 11px; font-size:13px; border-radius:8px; background:#433f60; color:#e8e2ff;}
+.app .chip.online {background:#205449;color:#b8f4d7;}
+.app .toolbar {background:#fff; border-bottom:1px solid #e7e5ef; padding:15px 28px; color:#6d5bb1;}
+.app .folder {font-size:14px; font-weight:600; color:#342e48;}
+.app .stage {margin:22px 28px 16px;}
+.app .headline {font-size:24px; font-weight:800; color:#262139;}
+.app .heading {font-size:16px; font-weight:700; color:#2c263f;}
+.app .sub {font-size:13px; color:#605e75;}
+.app .small {font-size:12px; color:#706d85;}
+.app .mono {font-family:monospace; font-size:13px; color:#5d557b;}
+.app .panel {background:#fff; border:1px solid #e3e1ed; border-radius:15px; padding:18px 20px;}
+.app .panel separator {background:#ebeaf3; min-height:1px;}
+.app .step {font-size:15px; color:#767189; font-weight:600;}
+.app .step.passed {color:#14745b;}
+.app .net {color:#544777; font-size:14px; font-weight:600;}
+.app .pill {padding:4px 11px; border-radius:9px; color:#583fb0; font-weight:bold; background:#f0ecfe;}
+.app entry.input {box-shadow:none; background:#fdfdff; border:1px solid #dcdbe7; color:#29263d; padding:5px 10px; min-height:29px; border-radius:8px; caret-color:#533fbd;}
+.app entry.input placeholder {color:#79748e;}
+.app entry.input:focus-within {border-color:#8871e2;}
+.app .canvas {background:#fff; border:1px solid #e1dfea; border-radius:10px;}
+.app textview.editor, .app textview.editor text, .app list {background:#fff; color:#26233f; caret-color:#5541aa;}
+.app textview.editor {font-size:14px;}
+.app list row {padding:9px 8px; font-size:13px;}
+.app list row:hover {background:#f4f2ff;}
+.app list row:selected {background:#e8e4fd; color:#362876;}
+.app .statusbar {background:#efedf6; border-top:1px solid #e6e3ee; padding:9px 27px; min-height:20px;}
+.app .foot {font-size:13px; color:#55506c;}
+.app .foot.error {color:#ae283e;}
+.app .step.failed {color:#a12742;}
+.app .scope {font-size:12px;font-weight:bold;color:#554098;background:#f1eefe; padding:4px 9px;border-radius:7px;}
+.app .sidebar {padding:18px 14px 14px;}
+.app .logo {margin:0 10px 12px;}
+.app button.nav {padding:9px 12px;}
+.app .dialog-body {padding:22px 24px;}
+.app .toolsbar {margin:11px 0 3px;}
+.app .toolsbar .category {margin:0 6px;}
+.app button.sidebtn {background:#3b3659;color:#eeeaff;font-size:12px;border:0;padding:5px 8px;}
+.app button.sidebtn:hover {background:#504774;}
+.app list.tree {background:transparent;color:#dad6f5;}
+.app list.tree row {border-radius:7px;padding:7px 8px;}
+.app list.tree row:hover {background:#393552;}
+.app list.tree row:selected {background:#4c426d;color:white;}
+.app list.tree .projectRow {font-weight:700;color:#e8e5ff;}
+.app list.tree .liveRow {color:#96e4cc;}
+.app list.tree .noticeRow {color:#ffd29d;}
+.app .device {margin:7px 7px 0;}
+.app.dark {background:#1e1c2a;color:#e6e3f6;}
+.app.dark .panel,.app.dark .toolbar,.app.dark .canvas,.app.dark .statusbar {background:#2b283e;border-color:#403a57;}
+.app.dark .panel separator {background:#413b58;}
+.app.dark .sub,.app.dark .small,.app.dark .mono,.app.dark .step,.app.dark .foot,.app.dark .net {color:#bdb9d3;}
+.app.dark .folder,.app.dark .headline,.app.dark .heading {color:#f5f1ff;}
+.app.dark .scope,.app.dark .pill {background:#463967;color:#ddd5ff;}
+.app.dark .step.passed {color:#95e4cb;}
+.app.dark button:not(.nav):not(.primary):not(.danger):not(.sidebtn) {background:#3e3956;color:#ece6ff;border-color:#554c70;}
+.app.dark button:hover:not(.nav):not(.danger) {background:#594e80;}
+.app.dark button.danger {background:#49293c;border-color:#784661;color:#ffbac7;}
+.app.dark entry.input,.app.dark textview.editor,.app.dark textview.editor text,.app.dark list:not(.tree) {background:#232031;color:#e8e6f8;border-color:#524b70;caret-color:#ccc0ff;}
+.app.dark entry.input placeholder {color:#9891b6;}
+.app.dark list:not(.tree) row:hover,.app.dark list:not(.tree) row:selected {background:#4b426e;color:#fff;}
+.app.dark .foot.error,.app.dark .step.failed {color:#ffadb9;}
