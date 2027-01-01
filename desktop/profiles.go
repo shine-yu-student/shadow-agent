@@ -139,9 +139,9 @@ func (c *Config) validate() error {
 			if (v.Programs || v.Build) && !v.Project || v.Programs && v.Admin {
 				return errors.New("项目运行权限组合无效")
 			}
-			for i, d := range p.Folders {
+			for _, d := range p.Folders {
 				r := v.Folders[d.Path]
-				if (i == 0 && (r.Exclude || r.MediaOnly)) || (d.External && (r.MediaOnly || r.Receive)) {
+				if d.External && (r.MediaOnly || r.Receive) {
 					return errors.New("目录权限组合无效")
 				}
 			}

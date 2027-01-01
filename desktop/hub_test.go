@@ -189,6 +189,22 @@ func TestParallelAgentsAndWindowLifetime(t *testing.T) {
 	if e := ui.Call("Hub.Save", Revision{Config: settings.Config}, &Settings{}); e != nil {
 		t.Fatal(e)
 	}
+	// Adding a project directory must not disclose it to another active Agent.
+	added := FolderSpec{Path: t.TempDir()}
+	settings.Config.Projects[0].updateFolders(append(settings.Config.Projects[0].Folders, added))
+	var adjusted Settings
+	if e := ui.Call("Hub.Save", Revision{Config: settings.Config}, &adjusted); e != nil {
+		t.Fatal("hot add to project", e)
+	}
+	for _, peer := range adjusted.Config.Projects[0].Agents {
+		if !peer.Policy.Folders[added.Path].Exclude {
+			t.Fatal("new folder implicitly granted")
+		}
+	}
+	if v := waitState(t, ui, b, "已连接"); !v.States[a].Live {
+		t.Fatal("other session disconnected")
+	}
+	settings = adjusted
 	settings.Config.Projects[0].Agents[1].Policy.Programs = true
 	settings.Config.Projects[0].Agents[1].Policy.Project = true
 	if e := ui.Call("Hub.Save", Revision{Config: settings.Config}, &Settings{}); e == nil {
@@ -313,5 +329,25 @@ func TestRelaySwitchDuringHandshake(t *testing.T) {
 	}
 	if _, err := notes.ParseInvite(newHost, testCode(), time.Now()); err == nil {
 		t.Fatal("invite accepted for another origin")
+	}
+}
+
+func TestHotPrimaryPreservesOtherAgentRestrictions(t *testing.T) {
+	a, b, c := FolderSpec{Path: t.TempDir()}, FolderSpec{Path: t.TempDir()}, FolderSpec{Path: t.TempDir()}
+	p := Project{Folders: []FolderSpec{a, b}, Agents: []Agent{newAgent("A"), newAgent("B")}}
+	p.Agents[0].Policy = Permissions{Project: true, Programs: true, Folders: map[string]Access{}}
+	p.Agents[1].Policy = Permissions{Project: true, Folders: map[string]Access{b.Path: {Exclude: true}}}
+	p.updateFoldersHot([]FolderSpec{b, c, a})
+	v := p.Agents[1].Policy
+	if !v.Project || !v.Folders[b.Path].Exclude || !v.Folders[c.Path].Exclude {
+		t.Fatal("promoting directory silently expanded other Agent access")
+	}
+	g := grants(&p, v)
+	if len(g) != 1 || g[0].Path != a.Path {
+		t.Fatal("wrong preserved grants", g)
+	}
+	p.updateFoldersHot(nil)
+	if len(grants(&p, p.Agents[0].Policy)) != 0 || !p.Agents[0].Policy.Programs {
+		t.Fatal("revocation or session policy lost")
 	}
 }

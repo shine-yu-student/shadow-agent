@@ -12,14 +12,11 @@ func closeFolders(dirs []notes.Folder) {
 		d.Root.Close()
 	}
 }
-func (a *app) canEditPolicy() bool {
-	return !a.selecting && !a.checking && a.cmdStop == nil && a.toolStop == nil && a.netStop == nil
-}
 func (a *app) canEditRoots() bool {
 	if a.missing {
 		return false
 	}
-	return a.canEditPolicy() && !a.projectLive()
+	return !a.selecting && !a.checking && a.cmdStop == nil && a.netStop == nil
 }
 func (a *app) addFolders(paths []string, external bool) bool {
 	if external && a.root == nil {
@@ -67,10 +64,13 @@ func (a *app) addFolders(paths []string, external bool) bool {
 	}
 	a.folders = all
 	if old == 0 {
-		a.changePrimary()
+		a.changePrimaryHot()
 	}
 	a.renderRoots(old)
 	a.mark()
+	if !a.flush() {
+		return false
+	}
 	a.info(fmt.Sprintf("工作区 %d 个目录 · 外部 %d 个目录 · 请核对权限", len(a.folders)-a.externalCount(), a.externalCount()))
 	return true
 }
@@ -86,19 +86,19 @@ func (a *app) rootControls() {
 	valid := i >= 0 && i < len(a.folders)
 	extra := valid && i > 0
 	outside := valid && a.folders[i].External
-	limited := extra && a.folders[i].MediaOnly
+	limited := valid && a.folders[i].MediaOnly
 	sensitive(a.get("addExternal"), flag(a.canEditRoots() && a.root != nil))
 	can := a.canEditRoots()
-	sensitive(a.get("promote"), flag(can && extra && !limited && !outside))
-	sensitive(a.get("excludeRoot"), flag(a.canEditPolicy() && extra))
-	sensitive(a.get("receiveRoot"), flag(a.canEditPolicy() && valid && !outside && !a.excluded[a.folders[i].Root]))
+	sensitive(a.get("promote"), flag(can && extra && !outside))
+	sensitive(a.get("excludeRoot"), flag(can && valid))
+	sensitive(a.get("receiveRoot"), flag(can && valid && !outside && !a.excluded[a.folders[i].Root]))
 	receiveLabel := "允许接收媒体"
 	if valid && a.receivers[a.folders[i].Root] {
 		receiveLabel = "关闭媒体接收"
 	}
 	buttonLabel(a.get("receiveRoot"), receiveLabel)
-	sensitive(a.get("limitRoot"), flag(a.canEditPolicy() && extra && !outside && !a.excluded[a.folders[i].Root]))
-	removable := valid && (i != 0 || len(a.folders) < 2 || (!a.folders[1].MediaOnly && !a.folders[1].External))
+	sensitive(a.get("limitRoot"), flag(can && valid && !outside && !a.excluded[a.folders[i].Root]))
+	removable := valid && (i != 0 || len(a.folders) == 1 || a.nextPrimary() >= 0)
 	sensitive(a.get("removeRoot"), flag(can && removable))
 	label := "仅共享媒体"
 	ex := "排除此目录"
@@ -114,7 +114,7 @@ func (a *app) rootControls() {
 	if valid {
 		message = a.folders[i].Root.Name()
 		if !removable {
-			message += " · 请先设置新的主目录或调整 r2 的权限"
+			message += " · 请先选择其他普通目录作为主目录，或者移除外部目录"
 		}
 	}
 	a.label("rootDetails", message)
@@ -150,6 +150,9 @@ func (a *app) renderRoots(selected int) {
 			scope = "外部 · 只读"
 		} else if i == 0 {
 			scope = "主目录"
+			if f.MediaOnly {
+				scope += " · 仅媒体"
+			}
 		} else if f.MediaOnly {
 			scope = "仅媒体"
 		}
@@ -166,7 +169,7 @@ func (a *app) renderRoots(selected int) {
 		listAppend(list, row)
 	}
 	if len(a.folders) > 0 {
-		a.label("folderSummary", fmt.Sprintf("主目录 r1   ·   工作区 %d   ·   外部 %d", len(a.folders)-a.externalCount(), a.externalCount()))
+		a.label("folderSummary", fmt.Sprintf("本机主目录   ·   工作区 %d   ·   外部 %d", len(a.folders)-a.externalCount(), a.externalCount()))
 		selectRow(list, rowAt(list, int32(min(selected, len(a.folders)-1))))
 	} else {
 		a.label("folderSummary", "工作区 · 暂无目录")
@@ -195,7 +198,7 @@ func (a *app) wireRoots() {
 	for _, name := range []string{"promote", "removeRoot", "excludeRoot", "limitRoot", "receiveRoot"} {
 		a.click(name, func() {
 			i := a.rootIndex()
-			if !a.canEditPolicy() || ((name == "removeRoot" || name == "promote") && !a.canEditRoots()) || i < 0 || i >= len(a.folders) || !a.mayChange() {
+			if !a.canEditRoots() || i < 0 || i >= len(a.folders) || !a.mayChange() {
 				return
 			}
 			if a.folders[i].External && name != "excludeRoot" && name != "removeRoot" {
@@ -203,9 +206,6 @@ func (a *app) wireRoots() {
 			}
 			switch name {
 			case "excludeRoot":
-				if i == 0 {
-					return
-				}
 				r := a.folders[i].Root
 				a.excluded[r] = !a.excluded[r]
 				if a.excluded[r] {
@@ -219,36 +219,74 @@ func (a *app) wireRoots() {
 					a.receivers[r] = true
 				}
 			case "limitRoot":
+				a.folders[i].MediaOnly = !a.folders[i].MediaOnly
+			case "promote":
 				if i == 0 {
 					return
 				}
-				a.folders[i].MediaOnly = !a.folders[i].MediaOnly
-			case "promote":
-				if i == 0 || a.folders[i].MediaOnly {
-					return
-				}
-				delete(a.excluded, a.folders[i].Root)
+
 				a.folders[0], a.folders[i] = a.folders[i], a.folders[0]
 				i = 0
-				a.changePrimary()
+				a.changePrimaryHot()
 			case "removeRoot":
-				if i == 0 && len(a.folders) > 1 && (a.folders[1].MediaOnly || a.folders[1].External) {
-					return
+				next := -1
+				if i == 0 && len(a.folders) > 1 {
+					next = a.nextPrimary()
+					if next < 0 {
+						return
+					}
 				}
 				delete(a.excluded, a.folders[i].Root)
 				delete(a.receivers, a.folders[i].Root)
 				a.folders[i].Root.Close()
 				a.folders = append(a.folders[:i], a.folders[i+1:]...)
 				if i == 0 {
-					if len(a.folders) > 0 {
-						delete(a.excluded, a.folders[0].Root)
+					if next > 1 {
+						a.folders[0], a.folders[next-1] = a.folders[next-1], a.folders[0]
 					}
-					a.changePrimary()
+					a.changePrimaryHot()
 				}
 			}
 			a.renderRoots(i)
 			a.mark()
-			a.info("工作区已更新，请核对目录与本次权限")
+			if !a.flush() {
+				return
+			}
+			a.info("目录授权已更新；活动连接无需重新配对")
 		})
 	}
+}
+
+// Primary is a local navigation preference. Existing sessions retain their
+// original selectors; changing this preference must not reset their grants.
+func (a *app) nextPrimary() int {
+	for i := 1; i < len(a.folders); i++ {
+		if !a.folders[i].External {
+			return i
+		}
+	}
+	return -1
+}
+func (a *app) changePrimaryHot() {
+	if !a.projectLive() {
+		a.changePrimary()
+		return
+	}
+	oldSuppress := a.suppress
+	a.suppress = true
+	switches := []string{"projectMode", "folderMedia", "externalMode", "allowAdmin", "projectPrograms", "buildMode"}
+	values := make([]bool, len(switches))
+	for i, k := range switches {
+		values[i] = a.checked(k)
+	}
+	receive := make(map[*os.Root]bool, len(a.receivers))
+	for r, b := range a.receivers {
+		receive[r] = b
+	}
+	a.changePrimary()
+	a.receivers = receive
+	for i, k := range switches {
+		setCheck(a.get(k), flag(values[i]))
+	}
+	a.suppress = oldSuppress
 }

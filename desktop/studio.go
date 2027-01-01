@@ -60,6 +60,35 @@ func (p *Project) updateFolders(roots []FolderSpec) {
 	}
 	p.Folders = roots
 }
+
+// Unlike a cold primary replacement, a hot folder change preserves each
+// peer's existing capabilities and explicit path-specific restrictions. New
+// paths are excluded by default, including for non-selected active peers.
+func (p *Project) updateFoldersHot(roots []FolderSpec) {
+	if slices.Equal(p.Folders, roots) {
+		return
+	}
+	hasExternal := slices.ContainsFunc(roots, func(d FolderSpec) bool { return d.External })
+	for i := range p.Agents {
+		peer := &p.Agents[i]
+		updated := map[string]Access{}
+		for _, d := range roots {
+			rights := peer.Policy.Folders[d.Path]
+			if !slices.Contains(p.Folders, d) {
+				rights = Access{Exclude: true}
+			}
+			if rights != (Access{}) {
+				updated[d.Path] = rights
+			}
+		}
+		peer.Policy.Folders = updated
+		if !hasExternal {
+			peer.Policy.External = false
+		}
+	}
+	p.Folders = roots
+}
+
 func (a *app) capture() {
 	if a.missing || a.suppress {
 		return
@@ -74,9 +103,16 @@ func (a *app) capture() {
 			v.Folders[path] = rights
 		}
 	}
-	p.updateFolders(roots)
+	if a.projectLive() {
+		p.updateFoldersHot(roots)
+	} else {
+		p.updateFolders(roots)
+	}
 	if !a.view.States[u.ID].Live {
 		u.Policy = v
+	} else {
+		u.Policy.Folders = v.Folders
+		u.Policy.External = v.External
 	}
 }
 func (a *app) commit(c Config, key string, forget bool) error {
@@ -93,8 +129,12 @@ func (a *app) flush() bool {
 	if !a.changed {
 		return true
 	}
+	old := cloneConfig(a.cfg)
 	a.capture()
 	if e := a.commit(a.cfg, "", false); e != nil {
+		a.cfg = old
+		a.changed = false
+		a.activate()
 		a.failure(e)
 		return false
 	}

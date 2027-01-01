@@ -221,6 +221,11 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 		return e
 	}
 	defer w.Close()
+	live, _ := parent.Value(liveFoldersKey{}).(*LiveFolders)
+	if live != nil {
+		live.bind(ctx, w, input)
+		defer live.unbind()
+	}
 	w.logBatch = func(message string) { emit(Event{Stage: "batch", Message: message}) }
 	emit(Event{Stage: "ready", Folder: w.roots[0].w.Name, Expires: time.Time{}})
 	type pending struct {
@@ -271,7 +276,13 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 		if ctx.Err() != nil {
 			return context.DeadlineExceeded
 		}
-		result := w.Perform(ctx, j.Action)
+		var result Outcome
+		release := func() {}
+		if live != nil {
+			result, release = live.perform(ctx, j.Action)
+		} else {
+			result = w.Perform(ctx, j.Action)
+		}
 		// Never emit shared file contents, stdout or local paths in the activity log.
 		n := j.Action.Offset + int64(len(j.Action.Text)+len(result.Output))
 		if j.Action.Tool == "put" {
@@ -309,12 +320,14 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 			emit(Event{Stage: "partial", Count: completed, Message: fmt.Sprintf("%s   ·   已处理 %d 字节", j.Action.Label(), n)})
 		}
 		if ctx.Err() != nil {
+			release()
 			return ctx.Err()
 		}
 		sig := hex.EncodeToString(ed25519.Sign(key, answerBytes(c.host, j, result)))
 		body := map[string]any{"op": "reply", "ticket": first.Ticket, "seq": count, "nonce": j.Nonce,
 			"proof": j.Proof, "result": result, "signature": sig}
 		delivered, e := c.request(ctx, first.Device, body)
+		release()
 		if e != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()

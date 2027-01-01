@@ -12,7 +12,8 @@ func (a *app) toolsControls() {
 	active := a.toolStop != nil
 	project := checkActive(a.get("projectMode")) != 0
 	can := a.root != nil && !a.selecting && !a.checking && a.netStop == nil && !active
-	sensitive(a.get("authorize"), flag(can && (!project || a.cmdStop == nil)))
+	primaryAllowed := a.root != nil && len(a.folders) > 0 && !a.excluded[a.root] && !a.folders[0].MediaOnly
+	sensitive(a.get("authorize"), flag(can && primaryAllowed && (!project || a.cmdStop == nil)))
 	sensitive(a.get("pickMedia"), flag(can))
 	sensitive(a.get("clearMedia"), flag(can && len(a.media) > 0))
 	sensitive(a.get("projectMode"), flag(can))
@@ -20,7 +21,7 @@ func (a *app) toolsControls() {
 	live := checkActive(a.get("projectPrograms")) != 0
 	sensitive(a.get("projectPrograms"), flag(can && runtime.GOOS == "linux"))
 	sensitive(a.get("allowAdmin"), flag(can && runtime.GOOS == "linux" && !live))
-	sensitive(a.get("externalMode"), flag(can && a.externalCount() > 0))
+	sensitive(a.get("externalMode"), flag(a.canEditRoots() && a.root != nil && a.externalCount() > 0))
 	sensitive(a.get("buildMode"), flag(can && project))
 	sensitive(a.get("snapshot"), flag(can && a.doc.Exists && !project))
 	sensitive(a.get("pairCode"), flag(!active && a.netStop == nil))

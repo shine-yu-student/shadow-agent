@@ -11,6 +11,7 @@ import (
 	"shadow.local/agent/internal/diagnostic"
 	"shadow.local/agent/internal/notes"
 	"shadow.local/agent/internal/probe"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -56,14 +57,16 @@ type Settings struct {
 	Warning string
 }
 type session struct {
-	state    State
-	cancel   context.CancelFunc
-	work     string
-	decision chan bool
+	state       State
+	cancel      context.CancelFunc
+	work        string
+	decision    chan bool
+	liveFolders *notes.LiveFolders
 }
 type startFunc func(context.Context, string, notes.Invite, *os.Root, *notes.Snapshot, func(notes.Event), ...*notes.Media) error
 type Hub struct {
 	mu          sync.Mutex
+	saveMu      sync.Mutex
 	path        paths
 	cfg         Config
 	sessions    map[string]*session
@@ -125,27 +128,124 @@ func (h *Hub) View(active string, r *View) error {
 	}
 	return nil
 }
+
+// Folder-level permissions may change locally while an Agent is working; the
+// session-wide capabilities remain immutable; root selectors never move.
+func sessionPolicy(v Permissions) Permissions {
+	v.Folders = nil
+	v.External = false
+	return v
+}
+func grants(p *Project, v Permissions) []notes.FolderGrant {
+	var out []notes.FolderGrant
+	for i, f := range p.Folders {
+		r := v.Folders[f.Path]
+		if r.Exclude || f.External && !v.External {
+			continue
+		}
+		out = append(out, notes.FolderGrant{Path: f.Path, External: f.External, MediaOnly: r.MediaOnly, Receive: r.Receive, Text: i == 0 && !v.Project && !r.MediaOnly})
+	}
+	return out
+}
+func (h *Hub) checkFolderSpecs(folders []FolderSpec) error {
+	var roots []notes.Folder
+	defer func() { closeFolders(roots) }()
+	for _, f := range folders {
+		p, e := filepath.EvalSymlinks(f.Path)
+		if e != nil || p != f.Path || h.path.private(p) {
+			return errors.New("请重新选择目录，应用私有目录不能共享")
+		}
+		r, e := os.OpenRoot(p)
+		if e != nil {
+			return e
+		}
+		roots = append(roots, notes.Folder{Root: r, External: f.External})
+		if f.External {
+			if e = notes.CheckExternal(r); e != nil {
+				return e
+			}
+		}
+	}
+	return notes.ValidateFolders(roots)
+}
 func (h *Hub) Save(req Revision, out *Settings) error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
+	h.saveMu.Lock()
+	defer h.saveMu.Unlock()
 	c := req.Config
 	if e := c.validate(); e != nil {
 		return e
 	}
-	for id, s := range h.sessions {
+	type change struct {
+		l      *notes.LiveFolders
+		grants []notes.FolderGrant
+	}
+	var changes []change
+	h.mu.Lock()
+	ids := make([]string, 0, len(h.sessions))
+	for id := range h.sessions {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	// Do not acquire a session's action lock while holding h.mu: a completed
+	// action can be waiting to publish its local activity under that same lock.
+	for _, id := range ids {
+		s := h.sessions[id]
 		if !s.state.Live {
 			continue
 		}
 		p, a := h.cfg.find(id)
 		q, b := c.find(id)
-		if b == nil || !reflect.DeepEqual(p.Folders, q.Folders) || !reflect.DeepEqual(a.Policy, b.Policy) {
-			return errors.New("连接中不能修改该 Agent 权限或项目目录")
+		if b == nil || !reflect.DeepEqual(sessionPolicy(a.Policy), sessionPolicy(b.Policy)) {
+			h.mu.Unlock()
+			return errors.New("连接中不能移除 Agent 或修改会话级权限；目录可以热调整")
+		}
+		if s.state.Diagnostic && (len(q.Folders) == 0 || len(p.Folders) == 0 || p.Folders[0] != q.Folders[0] || b.Policy.Folders[q.Folders[0].Path].Exclude || b.Policy.Folders[q.Folders[0].Path].MediaOnly) {
+			h.mu.Unlock()
+			return errors.New("请先结束正在运行的旧版诊断，再调整它的主目录")
+		}
+		if !reflect.DeepEqual(p.Folders, q.Folders) {
+			if e := h.checkFolderSpecs(q.Folders); e != nil {
+				h.mu.Unlock()
+				return e
+			}
+		}
+		if !s.state.Diagnostic && !reflect.DeepEqual(grants(p, a.Policy), grants(q, b.Policy)) {
+			next := grants(q, b.Policy)
+			var granted []FolderSpec
+			for _, g := range next {
+				granted = append(granted, FolderSpec{Path: g.Path, External: g.External})
+			}
+			if e := h.checkFolderSpecs(granted); e != nil {
+				h.mu.Unlock()
+				return e
+			}
+			changes = append(changes, change{s.liveFolders, next})
 		}
 	}
 	if req.Key != "" && (c.Preferences.Relay == "" || !c.Preferences.Remember || req.Forget || !probe.ValidKey(req.Key)) {
+		h.mu.Unlock()
 		return errors.New("请启用本机保存并核对 64 位小写十六进制口令")
 	}
+	h.mu.Unlock()
+	var plans []*notes.FolderPlan
+	defer func() {
+		for _, p := range plans {
+			p.Abort()
+		}
+	}()
+	for _, x := range changes {
+		if x.l == nil {
+			return errors.New("连接尚未就绪")
+		}
+		plan, e := x.l.Prepare(x.grants)
+		if e != nil {
+			return e
+		}
+		plans = append(plans, plan)
+	}
+	h.mu.Lock()
 	if e := h.path.save(c); e != nil {
+		h.mu.Unlock()
 		return e
 	}
 	if c.Preferences.Relay != h.cfg.Preferences.Relay {
@@ -155,6 +255,7 @@ func (h *Hub) Save(req Revision, out *Settings) error {
 		h.keyRevision++
 		if e := h.path.storeKey(c.Preferences.Relay, req.Key); e != nil {
 			_ = h.path.save(h.cfg)
+			h.mu.Unlock()
 			return e
 		}
 	}
@@ -165,9 +266,17 @@ func (h *Hub) Save(req Revision, out *Settings) error {
 		}
 	}
 	h.settings(out)
+	h.mu.Unlock()
+	// All affected sessions were prepared successfully. No remote action in any
+	// of them can begin until its plan is committed. Unchanged roots retain ids.
+	for _, p := range plans {
+		p.Commit()
+	}
 	return nil
 }
 func (h *Hub) Start(r StartRequest, out *State) error {
+	h.saveMu.Lock()
+	defer h.saveMu.Unlock()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closing {
@@ -176,6 +285,9 @@ func (h *Hub) Start(r StartRequest, out *State) error {
 	p, a := h.cfg.find(r.ID)
 	if a == nil || len(p.Folders) == 0 {
 		return errors.New("请先选择项目目录")
+	}
+	if g := a.Policy.Folders[p.Folders[0].Path]; g.Exclude || g.MediaOnly {
+		return errors.New("本 Agent 的主目录已排除或仅限媒体，请明确恢复主目录权限后再新建配对")
 	}
 	var invite notes.Invite
 	var e error
@@ -218,6 +330,7 @@ func (h *Hub) Start(r StartRequest, out *State) error {
 	s := &session{cancel: cancel, work: invite.Work, state: State{Live: true, Relay: prefs.Relay, Diagnostic: r.Diagnostic, Status: "正在连接"}}
 	if !r.Diagnostic {
 		s.state.Fingerprint = invite.Fingerprint()
+		s.liveFolders = &notes.LiveFolders{}
 	}
 	h.sessions[r.ID] = s
 	*out = s.state
@@ -360,6 +473,7 @@ func (h *Hub) run(ctx context.Context, s *session, folders []FolderSpec, v Permi
 		})
 	}
 	ctx = notes.WithFolders(ctx, roots[1:])
+	ctx = notes.WithLiveFolders(ctx, s.liveFolders)
 	ctx = notes.WithReceivers(ctx, receive...)
 	if v.External {
 		ctx = notes.WithExternal(ctx)
