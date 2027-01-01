@@ -536,6 +536,13 @@ func startGUI(paths []string) error {
 		defer lock.Close()
 	}
 	defer client.Close()
+	var current View
+	if e := client.Call("Hub.View", "", &current); e != nil {
+		return e
+	}
+	if current.Version != desk.Version {
+		return fmt.Errorf("后台版本 %s 与窗口不一致，请在任务结束后从托盘退出再重开", current.Version)
+	}
 	var settings Settings
 	if e := client.Call("Hub.Load", 0, &settings); e != nil {
 		return e

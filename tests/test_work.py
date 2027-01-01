@@ -29,7 +29,7 @@ class Probe(unittest.TestCase):
         self.assertTrue(r["verified"])
         self.assertEqual(self.calls,['discover']+['exchange']*10)
     def test_badhost(self):
-        for host in ["http://probe.vercel.app","https://probe.vercel.app/more","https://wrong.example"]:
+        for host in ["http://probe.vercel.app","https://probe.vercel.app/more","https://user@wrong.example"]:
             with self.assertRaises(ValueError):auto.run(self.work,host,send=self.send)
         self.assertFalse(self.calls)
     def test_forged(self):

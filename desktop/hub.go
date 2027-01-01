@@ -39,10 +39,10 @@ type Revision struct {
 	Forget bool
 }
 type State struct {
-	Live, Diagnostic                          bool
-	Fingerprint, Status, Folder, Log, Failure string
-	Count                                     int
-	Prompt                                    *Review
+	Live, Diagnostic                                 bool
+	Fingerprint, Status, Folder, Log, Failure, Relay string
+	Count                                            int
+	Prompt                                           *Review
 }
 type View struct {
 	Version, Tray string
@@ -83,7 +83,7 @@ func newHub(p paths) (*Hub, error) {
 	}
 	h := &Hub{path: p, cfg: cfg, sessions: map[string]*session{}, runner: notes.Start, tray: "等待桌面托盘"}
 	if cfg.Preferences.Remember {
-		k, _ := p.loadKey()
+		k, _ := p.loadKey(cfg.Preferences.Relay)
 		h.hasKey = k != ""
 	}
 	return h, nil
@@ -93,7 +93,7 @@ func (h *Hub) settings(s *Settings) {
 	h.hasKey = false
 	s.Warning = ""
 	if h.cfg.Preferences.Remember {
-		key, e := h.path.loadKey()
+		key, e := h.path.loadKey(h.cfg.Preferences.Relay)
 		h.hasKey = key != ""
 		if e != nil {
 			s.Warning = e.Error()
@@ -142,15 +142,18 @@ func (h *Hub) Save(req Revision, out *Settings) error {
 			return errors.New("连接中不能修改该 Agent 权限或项目目录")
 		}
 	}
-	if req.Key != "" && (!c.Preferences.Remember || req.Forget || !probe.ValidKey(req.Key)) {
+	if req.Key != "" && (c.Preferences.Relay == "" || !c.Preferences.Remember || req.Forget || !probe.ValidKey(req.Key)) {
 		return errors.New("请启用本机保存并核对 64 位小写十六进制口令")
 	}
 	if e := h.path.save(c); e != nil {
 		return e
 	}
+	if c.Preferences.Relay != h.cfg.Preferences.Relay {
+		h.keyRevision++
+	}
 	if req.Forget || !c.Preferences.Remember || req.Key != "" {
 		h.keyRevision++
-		if e := h.path.storeKey(req.Key); e != nil {
+		if e := h.path.storeKey(c.Preferences.Relay, req.Key); e != nil {
 			_ = h.path.save(h.cfg)
 			return e
 		}
@@ -176,8 +179,17 @@ func (h *Hub) Start(r StartRequest, out *State) error {
 	}
 	var invite notes.Invite
 	var e error
-	if !r.Diagnostic {
-		invite, e = notes.ParseInvite(probe.Host, r.Code, time.Now())
+	prefs := h.cfg.Preferences
+	if prefs.Relay == "" {
+		return errors.New("请在设置中填写并保存自己的中继地址")
+	}
+	if r.Diagnostic {
+		if !probe.ValidPeer(prefs.ProbePeer) {
+			return errors.New("旧版自检需在设置中填写验证公钥，常规配对请使用远程工具")
+		}
+		invite = notes.Invite{Relay: prefs.Relay, Work: prefs.ProbePeer}
+	} else {
+		invite, e = notes.ParseInvite(prefs.Relay, r.Code, time.Now())
 		if e != nil {
 			return e
 		}
@@ -188,9 +200,8 @@ func (h *Hub) Start(r StartRequest, out *State) error {
 		}
 	}
 	key := strings.TrimSpace(r.Key)
-	prefs := h.cfg.Preferences
 	if key == "" && prefs.Remember {
-		key, e = h.path.loadKey()
+		key, e = h.path.loadKey(h.cfg.Preferences.Relay)
 		h.hasKey = key != ""
 		if e != nil {
 			return e
@@ -204,7 +215,7 @@ func (h *Hub) Start(r StartRequest, out *State) error {
 		return e
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	s := &session{cancel: cancel, work: invite.Work, state: State{Live: true, Diagnostic: r.Diagnostic, Status: "正在连接"}}
+	s := &session{cancel: cancel, work: invite.Work, state: State{Live: true, Relay: prefs.Relay, Diagnostic: r.Diagnostic, Status: "正在连接"}}
 	if !r.Diagnostic {
 		s.state.Fingerprint = invite.Fingerprint()
 	}
@@ -221,7 +232,7 @@ func (h *Hub) Start(r StartRequest, out *State) error {
 		ready := func() {
 			// Called under h.mu only after a successful device handshake.
 			if remember && h.keyRevision == revision && h.cfg.Preferences.Remember {
-				if err := h.path.storeKey(key); err != nil {
+				if err := h.path.storeKey(prefs.Relay, key); err != nil {
 					s.log("连接成功，但无法在本机保存口令")
 				} else {
 					h.hasKey = true
@@ -337,7 +348,7 @@ func (h *Hub) run(ctx context.Context, s *session, folders []FolderSpec, v Permi
 	}
 	primary := roots[0].Root
 	if r.Diagnostic {
-		return probe.Connect(ctx, key, func(c context.Context) (diagnostic.Receipt, error) { return desk.Measure(c, primary, nil) }, func(ev probe.Event) {
+		return probe.Connect(ctx, inv.Relay, inv.Work, key, func(c context.Context) (diagnostic.Receipt, error) { return desk.Measure(c, primary, nil) }, func(ev probe.Event) {
 			h.mu.Lock()
 			defer h.mu.Unlock()
 			s.state.Count = ev.Count

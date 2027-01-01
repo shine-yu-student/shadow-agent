@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"github.com/ebitengine/purego"
+	"shadow.local/agent/internal/probe"
 	"slices"
 	"strings"
 )
@@ -43,6 +44,8 @@ func (a *app) fillPrefs(p Preferences) {
 	setCheck(a.get("restore"), flag(p.Restore))
 	comboSet(a.get("proxyMode"), int32(slices.Index(proxies, p.ProxyMode)))
 	editSet(a.get("proxy"), p.Proxy)
+	editSet(a.get("relay"), p.Relay)
+	editSet(a.get("probePeer"), p.ProbePeer)
 	setCheck(a.get("remember"), flag(p.Remember))
 	setCheck(a.get("forget"), 0)
 	editSet(a.get("saveKey"), "")
@@ -72,6 +75,17 @@ func (a *app) setupSettings() {
 	a.click("dismiss", closeDialog)
 	a.click("defaults", func() { a.fillPrefs(initial().Preferences) })
 	on(a.get("proxyMode"), "changed", a.prefsControls)
+	on(a.get("relay"), "changed", func() {
+		editSet(a.get("saveKey"), "")
+		editSet(a.get("probePeer"), "")
+		if editText(a.get("relay")) != a.cfg.Preferences.Relay {
+			a.label("keyState", "切换地址不会沿用其他中继口令")
+		} else if a.view.HasKey {
+			a.label("keyState", "已保存在本机")
+		} else {
+			a.label("keyState", "未保存")
+		}
+	})
 	for _, id := range []string{"remember", "forget"} {
 		on(a.get(id), "toggled", a.prefsControls)
 	}
@@ -81,6 +95,16 @@ func (a *app) setupSettings() {
 		if p.ProxyMode == "manual" {
 			p.Proxy = strings.TrimSpace(editText(a.get("proxy")))
 		}
+		if raw := editText(a.get("relay")); raw != "" {
+			origin, err := probe.RelayOrigin(raw)
+			if err != nil {
+				a.label("settingsError", err.Error())
+				return
+			}
+			p.Relay = origin
+		}
+		p.ProbePeer = strings.TrimSpace(editText(a.get("probePeer")))
+		changedRelay := p.Relay != a.cfg.Preferences.Relay
 		c.Preferences = p
 		forget := a.checked("forget") || !p.Remember
 		key := ""
@@ -91,9 +115,15 @@ func (a *app) setupSettings() {
 			a.label("settingsError", e.Error())
 			return
 		}
+		if changedRelay {
+			editSet(a.get("toolsKey"), "")
+			editSet(a.get("secret"), "")
+			clear(a.codes)
+			editSet(a.get("pairCode"), "")
+		}
 		closeDialog()
 		a.appearance()
 		a.poll()
-		a.info("全局设置已保存，代理变更从下次连接起生效。")
+		a.info("设置已保存，中继和代理变更对新连接生效。")
 	})
 }

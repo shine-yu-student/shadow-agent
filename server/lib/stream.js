@@ -1,7 +1,7 @@
 // Signed session actions. A proposal is inert text for local review, with no execution result.
 import {createHash,createHmac,randomBytes,timingSafeEqual,createPublicKey,verify} from 'node:crypto';
 import {makeCache} from './probe-cache.js';
-import {peer} from './peer.js';
+import {allowsRelay,legacyPeer} from './peer.js';
 
 const hex=(s,n)=>typeof s==='string' && s.length===n && /^[a-f0-9]+$/.test(s);
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -20,7 +20,6 @@ const project=file=>typeof file==='string'&&file.startsWith('project/')&&
 const readable=(file,extended)=>extended&&project(file)||['input.txt','draft.txt','result.txt'].includes(file);
 const signPrefix='shadow-text/2/';
 const pairPrefix='shadow-text/3/';
-const allowedOrigin=/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app$/;
 
 function proposal(text){
  if(!clean(text)||Buffer.byteLength(text)>4096)return false;
@@ -134,12 +133,12 @@ export function createStreamService({env,store,now=Date.now,cache,defer,paired=f
  return async function text(req){
   const host=new URL(req.url).origin;
   const origin=req.headers.get('origin');
-  const secret=env.PROBE_KEY,legacyKey=env.WORK_PUBLIC_KEY??peer;
+  const secret=env.PROBE_KEY,legacyKey=legacyPeer(env);
   const respond=(status,tag,extra={})=>Response.json({v:paired?12:11,status:tag,...extra},{status,
     headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
-  if(!allowedOrigin.test(host)||origin!==null&&origin!==host)return respond(403,'wrong_origin');
+  if(!allowsRelay(host,env)||origin!==null&&origin!==host)return respond(403,'wrong_origin');
   if(!store.configured||!hex(secret,64)||(!paired&&!hex(legacyKey,64)))return respond(503,'not_configured');
-  if(req.method==='GET')return respond(200,'ready',paired?{pairing:1,...(['Shadow-Text/0.13','Shadow-Text/0.14','Shadow-Text/0.15','Shadow-Text/0.16','Shadow-Text/0.17','Shadow-Text/0.18','Shadow-Text/0.19'].includes(req.headers.get('user-agent'))?{live:true}:{})}:{peer:hash(legacyKey).slice(0,12)});
+  if(req.method==='GET')return respond(200,'ready',paired?{pairing:1,...(['Shadow-Text/0.13','Shadow-Text/0.14','Shadow-Text/0.15','Shadow-Text/0.16','Shadow-Text/0.17','Shadow-Text/0.18','Shadow-Text/0.19','Shadow-Text/0.20','Shadow-Text/0.21'].includes(req.headers.get('user-agent'))?{live:true}:{})}:{peer:hash(legacyKey).slice(0,12)});
   if(req.method!=='POST')return respond(405,'post_required');
   if(paired&&req.headers.get('content-type')?.split(';')[0]!=='application/json')return respond(415,'expected_json');
   if(paired&&Number(req.headers.get('content-length'))>WIRE)return respond(413,'frame_too_large');

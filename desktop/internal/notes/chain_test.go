@@ -11,12 +11,14 @@ import (
 	"time"
 )
 
-// This transport exists only in the test binary. There is no public endpoint
-// selector in the application or in the desktop configuration.
-type loopback struct{ local *url.URL }
+// Assert the original signed destination before redirecting the test to loopback.
+type loopback struct {
+	local *url.URL
+	host  string
+}
 
 func (l loopback) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.String() != "https://test-probe.vercel.app/api/text/v3" {
+	if req.URL.String() != l.host+"/api/text/v3" {
 		return nil, fmt.Errorf("unexpected test destination")
 	}
 	copy := req.Clone(req.Context())
@@ -35,9 +37,13 @@ func TestTextChain(t *testing.T) {
 	if err != nil || local.Scheme != "http" || local.Hostname() != "127.0.0.1" || local.Port() == "" || local.User != nil || local.Path != "" {
 		t.Fatal("only loopback is supported")
 	}
-	client := &http.Client{Transport: loopback{local}, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	host := os.Getenv("TEST_RELAY_URL")
+	if host == "" {
+		host = "https://test-probe.vercel.app"
+	}
+	client := &http.Client{Transport: loopback{local, host}, Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer client.CloseIdleConnections()
-	host := "https://test-probe.vercel.app"
+
 	invite, err := ParseInvite(host, os.Getenv("TEST_PUBLIC_CODE"), time.Now())
 	if err != nil {
 		t.Fatal(err)

@@ -1,7 +1,7 @@
 // v0.7 reachability plus optional first-round GTK status. No general message forwarding.
 import {verifiedCheck} from './checks.js';
 import {makeCache} from './probe-cache.js';
-import {peer} from './peer.js';
+import {allowsRelay,legacyPeer} from './peer.js';
 import {createHash,createHmac,randomBytes,timingSafeEqual,createPublicKey,verify} from 'node:crypto';
 
 const hex=(s,n)=>typeof s==='string' && s.length===n && /^[a-f0-9]+$/.test(s);
@@ -37,7 +37,6 @@ async function bounded(req){
 }
 
 const validSeq=s=>Number.isSafeInteger(s)&&s>=0&&s<10;
-const relayOrigin=/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app$/;
 function workProof(pub,host,a,ms) {
   if(!hex(a.proof,128)||!Number.isSafeInteger(a.at)||Math.abs(ms/1000-a.at)>90)return false;
   const body=['shadow-check-work/v2',host,a.op,a.at,a.ticket??'',a.seq??'',a.nonce??''].join('\n');
@@ -53,10 +52,10 @@ export function createHandler({store,env,now=Date.now,cache,defer}) {
     const origin=req.headers.get('Origin');
     const allowed=env.PAGES_ORIGIN?.trim().replace(/\/$/,'');
     const key=env.PROBE_KEY;
-    const work=env.WORK_PUBLIC_KEY??peer;
+    const work=legacyPeer(env);
     const cors={'X-Shadow-Checks':'1','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Vary':'Origin'};
     const out=(status,code,data={})=>Response.json({v:7,status:code,...data},{status,headers:cors});
-    if(!relayOrigin.test(host))return out(403,'use_vercel_origin');
+    if(!allowsRelay(host,env))return out(403,'use_vercel_origin');
     if(origin!==null){
       if(origin!==host&&(!allowed?.startsWith('https://')||origin!==allowed))return out(403,'origin_denied');
       Object.assign(cors,{'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Methods':'GET, POST, OPTIONS',

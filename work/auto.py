@@ -23,9 +23,8 @@ def unpack(s,n):
     return bytes.fromhex(s)
 
 def origin(s):
-    require(re.fullmatch(r"https://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?[.]vercel[.]app",s),
-            "Use a verified https://project.vercel.app production origin")
-    return s
+    from text_tools import relay_origin
+    return relay_origin(s)
 
 def new_key(file):
     key=Ed25519PrivateKey.generate()
@@ -114,7 +113,7 @@ def verify_check(public,host,ticket,seq,nonce,response):
 
 
 def run(key,host,count=1,wait=0,send=None,report=None,gap=0,require_checks=False):
-    origin(host)
+    host=origin(host)
     require(1<=count<=10 and 0<=wait<=240 and 0<=gap<=60,"Allowed ranges: 1-10 checks, 0-240s startup wait, 0-60s gaps")
     transport=None if send else Connection(host)
     try:
@@ -186,10 +185,10 @@ if __name__=="__main__":
         if a.new:
             print(new_key(a.key))
         else:
-            require(a.url,"Provide your trusted Vercel origin")
+            require(a.url,"Provide your trusted HTTPS relay origin")
             with a.key.open("rb") as f:
                 key=Ed25519PrivateKey.from_private_bytes(f.read(33))
-            result=run(key,a.url.removesuffix("/"),a.count,a.wait,gap=a.gap,require_checks=a.require_checks,
+            result=run(key,origin(a.url),a.count,a.wait,gap=a.gap,require_checks=a.require_checks,
                        report=lambda x:print(x,file=sys.stderr,flush=True))
             print(json.dumps(result))
             if result['selfcheck'] and not result['selfcheck']['passed']:

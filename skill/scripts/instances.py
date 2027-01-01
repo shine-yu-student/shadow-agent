@@ -22,7 +22,7 @@ class Parser(argparse.ArgumentParser):
         self.exit(2, "Expected status or check, followed by --instance LABEL FINGERPRINT STATE for each session.\n")
 
 
-def prepare(instances):
+def prepare(instances, relay=None):
     """Reject swapped or duplicate assignments before contacting any device."""
     labels, fingerprints, selected = set(), set(), []
     for label, expected, state in instances:
@@ -31,14 +31,14 @@ def prepare(instances):
         if not re.fullmatch(r"[0-9a-f]{12}", expected) or expected in fingerprints:
             raise ValueError("invalid_or_duplicate_fingerprint")
         try:
-            key, deadline = sender.load_state(Path(state))
+            key, deadline, host = sender.load_state(Path(state), relay=relay)
         except (OSError, ValueError):
             raise ValueError("invalid_private_state") from None
         if sender.digest(sender.public_hex(key))[:12] != expected:
             raise ValueError("fingerprint_mismatch")
         labels.add(label.casefold())
         fingerprints.add(expected)
-        selected.append((label, expected, key, deadline))
+        selected.append((label, expected, key, deadline, host))
     return selected
 
 
@@ -49,15 +49,15 @@ def signed_text(client, preset):
 
 
 def inspect_instance(mode, selection):
-    label, fingerprint, key, deadline = selection
-    base = dict(label=label, fingerprint=fingerprint, verified=False)
+    label, fingerprint, key, deadline, host = selection
+    base = dict(label=label, fingerprint=fingerprint, relay=host, verified=False)
     try:
-        with sender.TextSession(key) as client:
+        with sender.TextSession(key, host) as client:
             lease = client.discover()
             if mode == "status":
                 return dict(base, status="open", **lease)
             version = signed_text(client, "version").strip()
-            match = re.fullmatch(r"Shadow Agent 0\.(1[2-9]|20)\.0", version)
+            match = re.fullmatch(r"Shadow Agent 0\.(1[2-9]|2[01])\.0", version)
             if not match:
                 return dict(base, status="unsupported_version")
             minor = int(match[1])
@@ -81,7 +81,7 @@ def inspect_instance(mode, selection):
                                      "media_put", "external"):
                             sender.require(flag not in root or type(root[flag]) is bool)
             return dict(label=label, fingerprint=fingerprint, status="verified",
-                        verified=True, version=version, scope=scope)
+                        relay=host, verified=True, version=version, scope=scope)
     except sender.NotOpen:
         if time.time() < deadline:
             return dict(base, status="waiting", valid_until=sender.utc(deadline))
@@ -91,9 +91,6 @@ def inspect_instance(mode, selection):
     except httpx.HTTPError:
         return dict(base, status="network_error")
     except (ValueError, KeyError, TypeError, OSError, RecursionError) as exc:
-        # The base sender translates a missing endpoint into upgrade advice.
-        if str(exc).startswith("Upgrade the Vercel deployment"):
-            return dict(base, status="http_error", http=404)
         code = re.match(r"HTTP (\d{3})\b", str(exc))
         if code:
             return dict(base, status="http_error", http=int(code[1]))
@@ -105,9 +102,10 @@ def main(argv=None):
     parser.add_argument("mode", choices=("status", "check"))
     parser.add_argument("--instance", nargs=3, action="append", required=True,
                         metavar=("LABEL", "FINGERPRINT", "STATE"))
+    parser.add_argument("--relay", help="Original relay for pre-0.21 states, or an exact origin check")
     args = parser.parse_args(argv)
     try:
-        selected = prepare(args.instance)
+        selected = prepare(args.instance, args.relay)
     except ValueError as exc:
         print(json.dumps({"error": str(exc), "network_checked": False}))
         return 2

@@ -25,11 +25,10 @@ def child(args, env):
         p.stdout.close()
 
 def main():
-    host="https://test-probe.vercel.app"
+    host="https://relay.example.org"
     work=api.Ed25519PrivateKey.generate()
-    with patch.object(api,"HOST",host):
-        code=api.invitation(work,int(time.time())+600)
-    local_env=dict(os.environ,SPLIT="1",TEST_PUBLIC_KEY=secrets.token_hex(32),TEST_PUBLIC_CODE=code,
+    code=api.invitation(work,int(time.time())+600,host)
+    local_env=dict(os.environ,SPLIT="1",TEST_RELAY_URL=host,TEST_PUBLIC_KEY="",TEST_PUBLIC_CODE=code,
                    TEST_PROBE_KEY=secrets.token_hex(32))
     with ExitStack() as stack:
         folder=Path(stack.enter_context(tempfile.TemporaryDirectory()))
@@ -52,13 +51,12 @@ def main():
             if str(req.url)!=host+"/api/text/v3":
                 raise RuntimeError("Unexpected target")
             req.url=httpx.URL(target+"/api/text/v3")
-        stack.enter_context(patch.object(api,"HOST",host))
-        peer=stack.enter_context(api.TextSession(work))
+        peer=stack.enter_context(api.TextSession(work,host))
         peer.client.close()
         peer.client=httpx.Client(trust_env=False,timeout=30,event_hooks={"request":[redirect]})
         assert peer.discover()["frames_completed"]==0
         if os.getenv("SHADOW_PROJECT_TEST")=="1":
-            assert peer.run("version")["output"].strip()=="Shadow Agent 0.20.0"
+            assert peer.run("version")["output"].strip()=="Shadow Agent 0.21.0"
             scope=api.json.loads(peer.run("scope")["output"])
             assert scope["project"] and scope["build"]
             if os.getenv("SHADOW_MULTI_TEST")=="1":
@@ -174,13 +172,13 @@ def main():
                 assert job["state"]=="passed" and job["exit"]==0, job
                 print(job)
             assert "Ran 1 test" in job["output"]
-            assert peer.run("version")["output"].strip()=="Shadow Agent 0.20.0"
+            assert peer.run("version")["output"].strip()=="Shadow Agent 0.21.0"
         else:
             demo=peer.demo()
             assert demo["verified"] and demo["frames_completed"]==5
             assert peer.read_file("input.txt")["output"]=="两行\nabc\n"
             assert peer.run("sort","input.txt")["output"]=="abc\n两行\n"
-            assert peer.run("version")["output"].strip()=="Shadow Agent 0.20.0"
+            assert peer.run("version")["output"].strip()=="Shadow Agent 0.21.0"
             assert peer.write_file("draft.txt","revision 2",demo["steps"][0]["rev"])["code"]=="ok"
             assert peer.list_files()["output"]=="input.txt\ndraft.txt\nresult.txt"
             # Probe UTF-8 boundaries, exact multiples, bytes requiring JSON escaping,

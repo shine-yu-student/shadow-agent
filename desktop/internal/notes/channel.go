@@ -141,7 +141,11 @@ func (c channel) accept(ticket string, seq int, j *job, now int64) bool {
 func Start(ctx context.Context, secret string, invite Invite, parent *os.Root, input *Snapshot, emit func(Event), media ...*Media) error {
 	pool := &http.Client{Transport: probe.Transport(ctx), Timeout: 21 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer pool.CloseIdleConnections()
-	c := channel{probe.Host, invite.Work, pool}
+	host, e := probe.RelayOrigin(invite.Relay)
+	if e != nil {
+		return e
+	}
+	c := channel{host, invite.Work, pool}
 	return c.session(ctx, secret, invite.Until, parent, input, emit, media...)
 }
 

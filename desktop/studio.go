@@ -352,6 +352,15 @@ func (a *app) poll() {
 	}
 	a.renderTree()
 	cur := v.States[a.cfg.Active]
+	host := a.cfg.Preferences.Relay
+	if cur.Live {
+		host = cur.Relay
+	}
+	if host == "" {
+		host = "请在设置中填写中继地址"
+	}
+	a.label("relayLabel", host)
+	a.label("diagnosticRelay", host)
 	a.toolStop = nil
 	a.netStop = nil
 	id := a.cfg.Active
@@ -411,6 +420,12 @@ func (a *app) poll() {
 	a.controls()
 }
 func (a *app) authorize(diagnostic bool) {
+	if a.cfg.Preferences.Relay == "" {
+		a.fillPrefs(a.cfg.Preferences)
+		present(a.get("settings"))
+		focus(a.get("relay"))
+		return
+	}
 	if a.root == nil || a.missing || a.selecting || a.checking || a.netStop != nil || a.toolStop != nil || !a.flush() {
 		return
 	}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,7 +12,14 @@ import (
 	"shadow.local/agent/internal/notes"
 )
 
+//go:embed licenses/MITA-1.0.txt
+var licenseText string
+
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--license" {
+		fmt.Print(licenseText)
+		return
+	}
 	runtime.LockOSThread()
 	args := os.Args[1:]
 	if len(args) == 1 && (args[0] == "--backend" || args[0] == "--status") {
@@ -63,7 +71,7 @@ func main() {
 		return
 	}
 	if len(args) == 1 && args[0] == "--help" {
-		fmt.Println("shadow-agent [DIRECTORY ...] [--external DIRECTORY ...]\nshadow-agent --status\nshadow-agent --self-test [DIRECTORY]\nshadow-agent --version\nshadow-agent --text-stats | --sort-lines (stdin)")
+		fmt.Println("shadow-agent [DIRECTORY ...] [--external DIRECTORY ...]\nshadow-agent --status\nshadow-agent --self-test [DIRECTORY]\nshadow-agent --version | --license\nshadow-agent --text-stats | --sort-lines (stdin)")
 		return
 	}
 	if err := startGUI(args); err != nil {

@@ -20,7 +20,22 @@ import httpx
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey,Ed25519PublicKey
 
-HOST="https://shadow-vercel-drop-v0.vercel.app"
+# Pairing, requests and signatures always use the exact same origin.
+def relay_origin(value):
+    require(isinstance(value, str) and value.isascii(),
+            "Choose your HTTPS relay with --relay or SHADOW_RELAY_URL")
+    url=value.strip(" ").lower().removesuffix("/")
+    dns=url.removeprefix("https://")
+    labels=dns.split(".")
+    require(url.startswith("https://") and len(dns)<=253 and len(labels)>=2
+            and all(re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?",part) for part in labels)
+            and re.fullmatch(r"[a-z]{2,63}",labels[-1]) and labels[-1] not in ("local","localhost","internal"),
+            "Use an HTTPS DNS origin, without a port, credentials, path, query or fragment")
+    return url
+
+def configured_relay(explicit=None):
+    return relay_origin(explicit if explicit is not None else os.getenv("SHADOW_RELAY_URL"))
+
 NAMES=("input.txt","draft.txt","result.txt")
 WRITABLE=NAMES[1:]
 JOBS=("build","test","job")
@@ -261,32 +276,33 @@ class NotOpen(ValueError):
 def public_hex(key):
     return key.public_key().public_bytes_raw().hex()
 
-def invitation(key,until):
+def invitation(key,until,relay):
     """A public, host-bound copy/paste string, not a bearer credential."""
     pub=public_hex(key)
-    check=hashlib.sha256(pack("shadow-pair/1",HOST,pub,until)).digest()[:4]
+    check=hashlib.sha256(pack("shadow-pair/1",relay_origin(relay),pub,until)).digest()[:4]
     data=bytes.fromhex(pub)+until.to_bytes(4,"big")+check
     return "SA1-"+base64.urlsafe_b64encode(data).decode().rstrip("=")
 
 def utc(seconds):
     return datetime.fromtimestamp(seconds,timezone.utc).isoformat(timespec="seconds")
 
-def create_pair():
+def create_pair(relay=None):
+    relay=configured_relay(relay)
     key=Ed25519PrivateKey.generate()
     until=int(time.time())+600
     folder=Path(tempfile.mkdtemp(prefix="shadow-pair-")).resolve()
     path=folder/"session.bin"
     try:
         with os.fdopen(os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600),"wb") as f:
-            f.write(b"SA12"+until.to_bytes(4,"big")+key.private_bytes_raw())
+            f.write(b"SA13"+until.to_bytes(4,"big")+key.private_bytes_raw()+relay.encode("ascii"))
     except BaseException:
         path.unlink(missing_ok=True)
         folder.rmdir()
         raise
-    return dict(code=invitation(key,until),fingerprint=digest(public_hex(key))[:12],
-                valid_until=utc(until),relay=HOST,state=str(path))
+    return dict(code=invitation(key,until,relay),fingerprint=digest(public_hex(key))[:12],
+                valid_until=utc(until),relay=relay,state=str(path))
 
-def load_state(path,*,removing=False):
+def load_state(path,*,relay=None,removing=False):
     require(path.is_absolute() and path.name=="session.bin" and path.parent.name.startswith("shadow-pair-"),
             "Use the private state path returned by this agent's pair command")
     directory=path.parent.lstat()
@@ -302,11 +318,21 @@ def load_state(path,*,removing=False):
                 "Invalid state file")
         if os.name=="posix":
             require(item.st_uid==os.geteuid() and not item.st_mode&0o077,"State file is not private")
-        blob=f.read(41)
-    require(len(blob)==40 and blob[:4]==b"SA12","Invalid pair state")
+        blob=f.read(302)
+    if len(blob)==40 and blob[:4]==b"SA12":
+        # Earlier records did not store the origin. Never guess the destination.
+        require(removing or relay is not None,
+                "Legacy session: supply the original --relay explicitly or pair again")
+        host=None if removing else relay_origin(relay)
+    else:
+        require(40<len(blob)<=301 and blob[:4]==b"SA13","Invalid pair state")
+        host=relay_origin(blob[40:].decode("ascii"))
+        require(blob[40:]==host.encode("ascii"),"Invalid stored relay")
+        require(relay is None or relay_origin(relay)==host,
+                "Relay mismatch: use the original relay or pair again")
     until=int.from_bytes(blob[4:8],"big")
     # The invitation deadline applies only to opening. Discover checks the active device lease.
-    return Ed25519PrivateKey.from_private_bytes(blob[8:]),until
+    return Ed25519PrivateKey.from_private_bytes(blob[8:40]),until,host
 
 def forget(path):
     load_state(path,removing=True)
@@ -315,19 +341,23 @@ def forget(path):
     except OSError:pass
     return {"local_state_removed":True}
 
-def doctor():
-    info=create_pair()
+def doctor(relay=None):
+    if relay is None:
+        relay=os.getenv("SHADOW_RELAY_URL")
+    # No implicit network destination. This test pair is destroyed locally.
+    info=create_pair("https://offline.example.org" if relay is None else relay)
     path=Path(info["state"])
     try:
-        key,until=load_state(path)
-        require(info["code"]==invitation(key,until) and len(info["code"])==58)
+        key,until,host=load_state(path)
+        require(info["code"]==invitation(key,until,host) and len(info["code"])==58)
         key.public_key().verify(key.sign(b"shadow-offline"),b"shadow-offline")
-        return {"offline_ok":True,"sender":"0.20.0","relay":HOST,"network_checked":False}
+        return {"offline_ok":True,"sender":"0.21.0","relay":host if relay is not None else None,"network_checked":False}
     finally:forget(path)
 
 class TextSession:
     """Open only after the local operator has started a visible text session."""
-    def __init__(self,key):
+    def __init__(self,key,relay):
+        self.host=relay_origin(relay)
         self.root=None
         self.key=key
         self.ticket=None
@@ -339,9 +369,9 @@ class TextSession:
     def __exit__(self,*exc):
         self.client.close()
     def _post(self,msg):
-        with self.client.stream("POST",HOST+"/api/text/v3",json=dict(msg,work=public_hex(self.key))) as resp:
+        with self.client.stream("POST",self.host+"/api/text/v3",json=dict(msg,work=public_hex(self.key))) as resp:
             if resp.status_code==404:
-                raise ValueError("Upgrade the Vercel deployment to v0.12")
+                raise ValueError("HTTP 404: verify the relay origin and /api/text/v3 deployment")
             require(resp.headers.get("content-type","").split(";")[0]=="application/json","Expected JSON from text service")
             buf=bytearray()
             for piece in resp.iter_bytes(chunk_size=4096):
@@ -357,7 +387,7 @@ class TextSession:
     def discover(self):
         at=int(time.time())
         nonce=secrets.token_hex(16)
-        proof=self.key.sign(pack(DOMAIN+"discover",HOST,at,nonce)).hex()
+        proof=self.key.sign(pack(DOMAIN+"discover",self.host,at,nonce)).hex()
         d=self._post(dict(op="discover",nonce=nonce,at=at,proof=proof))
         if d.get("status")=="idle":raise NotOpen("No active GTK text session for this agent")
         require(d.get("status")=="open")
@@ -380,7 +410,7 @@ class TextSession:
         at=int(time.time())
         nonce=secrets.token_hex(16)
         start=time.monotonic()
-        proof=self.key.sign(pack(DOMAIN+"call",HOST,self.ticket,self.seq,at,nonce,a["tool"],a["file"],
+        proof=self.key.sign(pack(DOMAIN+"call",self.host,self.ticket,self.seq,at,nonce,a["tool"],a["file"],
                                  a["preset"],a["base"],a["offset"],str(a["more"]).lower(),digest(a["text"]))).hex()
         job=dict(op="call",ticket=self.ticket,seq=self.seq,at=at,nonce=nonce,proof=proof,action=a)
         # On a timeout the write may already have reached the device. Never
@@ -391,7 +421,7 @@ class TextSession:
         except httpx.ReadTimeout:
             response=self._post(job)
         require(time.time()*1000<self.expires and response.get("status")=="result")
-        res=verify_result(self.pub,HOST,job,response.get("answer"))
+        res=verify_result(self.pub,self.host,job,response.get("answer"))
         self.seq+=1
         return dict(verified=True,call=self.seq,tool=a["tool"],file=a["file"],preset=a["preset"],
                     **res,roundtrip_ms=round((time.monotonic()-start)*1000,2))
@@ -681,10 +711,13 @@ class TextSession:
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--relay",help="Trusted HTTPS relay origin (or SHADOW_RELAY_URL when pairing)")
     p.add_argument("--state",type=Path,help="Path from the current agent pair command, keep private")
     p.add_argument("--root",help="Session folder ID from run scope (for example r2)")
     sub=p.add_subparsers(dest="tool",required=True)
-    for name in ("pair","doctor","forget","list","status","check"):sub.add_parser(name)
+    for name in ("pair","doctor"):
+        sub.add_parser(name).add_argument("--relay",default=argparse.SUPPRESS,help="HTTPS relay origin")
+    for name in ("forget","list","status","check"):sub.add_parser(name)
     proc=sub.add_parser("process",help="Run a program in an authorized isolated project").add_subparsers(dest="mode",required=True)
     for op in ("start","status","cancel"):
         q=proc.add_parser(op)
@@ -729,14 +762,14 @@ def main():
         scoped({"file":""},args.root)
     if args.tool in ("pair","doctor"):
         require(args.state is None,"Use pair without a previous state")
-        print(json.dumps(create_pair() if args.tool=="pair" else doctor()))
+        print(json.dumps(create_pair(args.relay) if args.tool=="pair" else doctor(args.relay)))
         return 0
     if not args.state:p.error("Use --state with the path returned by pair")
     if args.tool=="forget":
         print(json.dumps(forget(args.state)))
         return 0
-    key,until=load_state(args.state)
-    with TextSession(key) as client:
+    key,until,relay=load_state(args.state,relay=args.relay)
+    with TextSession(key,relay) as client:
         client.root=args.root
         if args.tool in ("status","check","wait"):
             seconds=getattr(args,"seconds",0)
@@ -752,11 +785,11 @@ def main():
                         print(json.dumps(dict(status="waiting",valid_until=utc(until))))
                         return 3
                     time.sleep(min(4,max(0,deadline-time.monotonic())))
-            data.update(status="open",fingerprint=digest(public_hex(key))[:12])
+            data.update(status="open",relay=relay,fingerprint=digest(public_hex(key))[:12])
             if args.tool!="status":
                 receipt=client.run("version")
                 require(receipt["code"]=="ok" and receipt["exit"]==0 and
-                        receipt["output"].strip() in ("Shadow Agent 0.12.0","Shadow Agent 0.13.0","Shadow Agent 0.14.0","Shadow Agent 0.15.0","Shadow Agent 0.16.0","Shadow Agent 0.17.0","Shadow Agent 0.18.0","Shadow Agent 0.19.0","Shadow Agent 0.20.0"),"Unexpected device version")
+                        receipt["output"].strip() in ("Shadow Agent 0.12.0","Shadow Agent 0.13.0","Shadow Agent 0.14.0","Shadow Agent 0.15.0","Shadow Agent 0.16.0","Shadow Agent 0.17.0","Shadow Agent 0.18.0","Shadow Agent 0.19.0","Shadow Agent 0.20.0","Shadow Agent 0.21.0"),"Unexpected device version")
                 data.update(status="verified",verified=True,version=receipt["output"].strip(),
                             frames_completed=client.seq,roundtrip_ms=receipt["roundtrip_ms"])
         elif args.tool=="process":

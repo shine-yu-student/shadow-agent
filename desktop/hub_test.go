@@ -13,11 +13,12 @@ import (
 	"os"
 	"path/filepath"
 	"shadow.local/agent/internal/notes"
-	"shadow.local/agent/internal/probe"
 	"strings"
 	"testing"
 	"time"
 )
+
+const testRelay = "https://test-probe.vercel.app"
 
 func localHub(t *testing.T) *Hub {
 	t.Helper()
@@ -39,6 +40,7 @@ func localHub(t *testing.T) *Hub {
 func TestLocalSettings(t *testing.T) {
 	h := localHub(t)
 	c := cloneConfig(h.cfg)
+	c.Preferences.Relay = testRelay
 	k := strings.Repeat("a", 64)
 	c.Preferences.ProxyMode = "manual"
 	c.Preferences.Theme = "dark"
@@ -66,7 +68,7 @@ func TestLocalSettings(t *testing.T) {
 	if !cfg.Projects[0].Agents[0].Policy.Project || cfg.Preferences != c.Preferences {
 		t.Fatal("configuration lost")
 	}
-	if k2, e := h.path.loadKey(); e != nil || k2 != k {
+	if k2, e := h.path.loadKey(testRelay); e != nil || k2 != k {
 		t.Fatal("not restored")
 	}
 	if !h.path.private(filepath.Dir(h.path.Data)) || !h.path.private(h.path.Config) {
@@ -89,7 +91,7 @@ func TestLocalSettings(t *testing.T) {
 	if err := os.Symlink(h.path.configFile(), h.path.keyFile()); err != nil {
 		t.Fatal(err)
 	}
-	if _, e := h.path.loadKey(); e == nil {
+	if _, e := h.path.loadKey(testRelay); e == nil {
 		t.Fatal("symlink accepted")
 	}
 }
@@ -98,7 +100,7 @@ func testCode() string {
 	rand.Read(b[:32])
 	until := time.Now().Unix() + 500
 	binary.BigEndian.PutUint32(b[32:], uint32(until))
-	check := sha256.Sum256([]byte(fmt.Sprintf("shadow-pair/1\n%s\n%x\n%d", probe.Host, b[:32], until)))
+	check := sha256.Sum256([]byte(fmt.Sprintf("shadow-pair/1\n%s\n%x\n%d", testRelay, b[:32], until)))
 	copy(b[36:], check[:4])
 	return "SA1-" + base64.RawURLEncoding.EncodeToString(b[:])
 }
@@ -135,6 +137,7 @@ func TestParallelAgentsAndWindowLifetime(t *testing.T) {
 	dir := t.TempDir()
 	other := t.TempDir()
 	c := cloneConfig(h.cfg)
+	c.Preferences.Relay = testRelay
 	p := &c.Projects[0]
 	p.Folders = []FolderSpec{{Path: dir}, {Path: other}}
 	p.Agents[0].Policy.Project = true
@@ -144,7 +147,7 @@ func TestParallelAgentsAndWindowLifetime(t *testing.T) {
 	a, b := p.Agents[0].ID, p.Agents[1].ID
 	secret := strings.Repeat("c", 64)
 	code1, code2 := testCode(), testCode()
-	one, e := notes.ParseInvite(probe.Host, code1, time.Now())
+	one, e := notes.ParseInvite(testRelay, code1, time.Now())
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -243,5 +246,72 @@ func TestFolderIsolation(t *testing.T) {
 	rights = p.Agents[1].Policy
 	if rights.Project || rights.Programs || rights.Media || len(rights.Folders) != 0 {
 		t.Fatal("new primary inherited another agent's permissions")
+	}
+}
+
+func TestRelaySwitchDuringHandshake(t *testing.T) {
+	h := localHub(t)
+	old, newHost := testRelay, "https://relay.example.org"
+	keyA, keyB := strings.Repeat("b", 64), strings.Repeat("c", 64)
+	c := cloneConfig(h.cfg)
+	c.Projects[0].Folders = []FolderSpec{{Path: t.TempDir()}}
+	id := c.Projects[0].Agents[0].ID
+	var s Settings
+	if h.Save(Revision{Config: c, Key: keyA}, &s) == nil {
+		t.Fatal("unbound key accepted")
+	}
+	c.Preferences.Relay = old
+	if err := h.Save(Revision{Config: c}, &s); err != nil {
+		t.Fatal(err)
+	}
+	if err := atomicWrite(h.path.keyFile(), []byte(keyA+"\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Load(0, &s); err != nil || s.HasKey || s.Warning == "" {
+		t.Fatal("unbound key reused or warning missing")
+	}
+	if err := h.Start(StartRequest{ID: id, Code: testCode()}, &State{}); err == nil {
+		t.Fatal("old key used for a new relay")
+	}
+	if err := h.Save(Revision{Config: c, Key: keyA}, &s); err != nil || !s.HasKey {
+		t.Fatal(err)
+	}
+	if k, err := h.path.loadKey(newHost); err != nil || k != "" {
+		t.Fatal("key crossed origins")
+	}
+	wait := make(chan struct{})
+	h.runner = func(ctx context.Context, key string, inv notes.Invite, _ *os.Root, _ *notes.Snapshot, emit func(notes.Event), _ ...*notes.Media) error {
+		if inv.Relay != old || key != keyA {
+			return errors.New("wrong handshake")
+		}
+		select {
+		case <-wait:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		emit(notes.Event{Stage: "ready"})
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	if err := h.Start(StartRequest{ID: id, Code: testCode(), Key: keyA}, &State{}); err != nil {
+		t.Fatal(err)
+	}
+	c.Preferences.Relay = newHost
+	if err := h.Save(Revision{Config: c}, &s); err != nil || s.HasKey {
+		t.Fatal("previous key advertised after switch")
+	}
+	if err := h.Save(Revision{Config: c, Key: keyB}, &s); err != nil || !s.HasKey {
+		t.Fatal(err)
+	}
+	close(wait)
+	v := waitState(t, testWindow(t, h), id, "已连接")
+	if v.States[id].Relay != old {
+		t.Fatal("live connection changed relay")
+	}
+	if key, err := h.path.loadKey(newHost); err != nil || key != keyB {
+		t.Fatal("late handshake clobbered new key")
+	}
+	if _, err := notes.ParseInvite(newHost, testCode(), time.Now()); err == nil {
+		t.Fatal("invite accepted for another origin")
 	}
 }

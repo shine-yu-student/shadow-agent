@@ -21,8 +21,6 @@ import (
 	"time"
 )
 
-const Host = "https://shadow-vercel-drop-v0.vercel.app"
-const Peer = "4b446c0ae84ee3ca53ef1c40b0fe430dd38a9312e9d1ec0194538049cbcadce8"
 const Rounds = 10
 
 type client struct {
@@ -132,10 +130,16 @@ type Event struct {
 	Detailed bool
 }
 
-func Connect(ctx context.Context, key string, onFirst func(context.Context) (diagnostic.Receipt, error), emit func(Event)) error {
+func Connect(ctx context.Context, host, peer, key string, onFirst func(context.Context) (diagnostic.Receipt, error), emit func(Event)) error {
+	if canonical, err := RelayOrigin(host); err != nil || canonical != host {
+		return errors.New("请在设置中填写中继地址")
+	}
+	if !ValidPeer(peer) {
+		return errors.New("旧版自检需要在设置中填写对应的验证公钥")
+	}
 	httpClient := &http.Client{Transport: Transport(ctx), Timeout: 24 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	defer httpClient.CloseIdleConnections()
-	return (client{Host, Peer, httpClient}).session(ctx, key, onFirst, emit)
+	return (client{host, peer, httpClient}).session(ctx, key, onFirst, emit)
 }
 func (c client) session(parent context.Context, key string, onFirst func(context.Context) (diagnostic.Receipt, error), emit func(Event)) error {
 	if !ValidKey(key) {

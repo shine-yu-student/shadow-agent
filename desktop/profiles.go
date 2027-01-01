@@ -18,9 +18,9 @@ import (
 const applicationID = "io.shadowagent.Shadow"
 
 type Preferences struct {
-	Theme, ProxyMode, Proxy    string
-	Font                       int
-	Compact, Restore, Remember bool
+	Theme, ProxyMode, Proxy, Relay, ProbePeer string
+	Font                                      int
+	Compact, Restore, Remember                bool
 }
 type FolderSpec struct {
 	Path     string
@@ -99,6 +99,15 @@ func (c *Config) validate() error {
 	f := c.Preferences
 	if c.Schema != 1 || !slices.Contains([]string{"system", "light", "dark"}, f.Theme) || f.Font < 12 || f.Font > 20 {
 		return errors.New("不支持的设置版本、主题或文字大小")
+	}
+	if f.Relay != "" {
+		canonical, e := probe.RelayOrigin(f.Relay)
+		if e != nil || f.Relay != canonical {
+			return errors.New("中继地址无效，请填写 HTTPS 域名，不含路径、端口或参数")
+		}
+	}
+	if f.ProbePeer != "" && (f.Relay == "" || !probe.ValidPeer(f.ProbePeer)) {
+		return errors.New("自检公钥需为 64 位小写十六进制，普通配对请留空")
 	}
 	if _, e := probe.WithProxy(context.Background(), f.ProxyMode, f.Proxy); e != nil {
 		return e
@@ -251,7 +260,7 @@ func (p paths) save(c Config) error {
 	}
 	return atomicWrite(p.configFile(), append(b, '\n'))
 }
-func (p paths) loadKey() (string, error) {
+func (p paths) loadKey(relay string) (string, error) {
 	b, e := privateRead(p.keyFile())
 	if errors.Is(e, os.ErrNotExist) {
 		return "", nil
@@ -259,14 +268,24 @@ func (p paths) loadKey() (string, error) {
 	if e != nil {
 		return "", e
 	}
-	k := strings.TrimSpace(string(b))
+	record := strings.TrimSuffix(string(b), "\n")
 	clear(b)
+	if probe.ValidKey(record) {
+		return "", errors.New("旧版口令未绑定中继。请确认中继地址后在本机重新输入一次口令")
+	}
+	stored, k, ok := strings.Cut(record, "\n")
+	if !ok {
+		return "", errors.New("请替换或清除无效口令文件")
+	}
+	if relay == "" || stored != relay {
+		return "", nil
+	}
 	if !probe.ValidKey(k) {
 		return "", errors.New("已保存的口令格式无效，请在设置中替换或清除")
 	}
 	return k, nil
 }
-func (p paths) storeKey(k string) error {
+func (p paths) storeKey(relay, k string) error {
 	if k == "" {
 		e := os.Remove(p.keyFile())
 		if errors.Is(e, os.ErrNotExist) {
@@ -277,5 +296,9 @@ func (p paths) storeKey(k string) error {
 	if !probe.ValidKey(k) {
 		return errors.New("请输入 64 位小写十六进制口令")
 	}
-	return atomicWrite(p.keyFile(), []byte(k+"\n"))
+	canonical, e := probe.RelayOrigin(relay)
+	if e != nil || relay != canonical {
+		return errors.New("保存口令前请先填写中继地址")
+	}
+	return atomicWrite(p.keyFile(), []byte(relay+"\n"+k+"\n"))
 }

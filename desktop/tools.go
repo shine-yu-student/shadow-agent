@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"runtime"
 	"shadow.local/agent/internal/notes"
-	"shadow.local/agent/internal/probe"
 	"strings"
 	"time"
 )
@@ -109,7 +108,7 @@ func (a *app) wireTools() {
 			a.label("pairFingerprint", "等待配对码")
 			return
 		}
-		invite, e := notes.ParseInvite(probe.Host, code, time.Now())
+		invite, e := notes.ParseInvite(a.cfg.Preferences.Relay, code, time.Now())
 		if e != nil {
 			a.label("pairFingerprint", "请核对配对码")
 			a.status(e.Error(), true)

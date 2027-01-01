@@ -2,7 +2,7 @@
 // executable path, argv, remote URL, system path, or shell operation.
 import {createHash,createHmac,randomBytes,timingSafeEqual,createPublicKey,verify} from 'node:crypto';
 import {makeCache} from './probe-cache.js';
-import {peer} from './peer.js';
+import {allowsRelay,legacyPeer} from './peer.js';
 
 const hex=(s,n)=>typeof s==='string' && s.length===n && /^[a-f0-9]+$/.test(s);
 const hash=s=>createHash('sha256').update(s).digest('hex');
@@ -15,7 +15,6 @@ const clean=s=>typeof s==='string' && Buffer.byteLength(s,'utf8')<=4096 &&
  Buffer.from(s).toString()===s && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(s);
 const readable=file=>['input.txt','draft.txt','result.txt'].includes(file);
 const signPrefix='shadow-text/1/';
-const allowedOrigin=/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.vercel\.app$/;
 
 export function validAction(a){
  if(!fields(a,'tool','file','preset','base','text'))return false;
@@ -70,10 +69,10 @@ export function createTextService({env,store,now=Date.now,cache,defer}){
  return async function text(req){
   const host=new URL(req.url).origin;
   const origin=req.headers.get('origin');
-  const secret=env.PROBE_KEY,work=env.WORK_PUBLIC_KEY??peer;
+  const secret=env.PROBE_KEY,work=legacyPeer(env);
   const respond=(status,tag,extra={})=>Response.json({v:10,status:tag,...extra},{status,
     headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
-  if(!allowedOrigin.test(host)||origin!==null&&origin!==host)return respond(403,'wrong_origin');
+  if(!allowsRelay(host,env)||origin!==null&&origin!==host)return respond(403,'wrong_origin');
   if(!store.configured||!hex(secret,64)||!hex(work,64))return respond(503,'not_configured');
   if(req.method==='GET')return respond(200,'ready',{peer:hash(work).slice(0,12)});
   if(req.method!=='POST')return respond(405,'post_required');

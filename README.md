@@ -1,4 +1,4 @@
-# Shadow Agent 0.20.0 · Arch Linux x86-64
+# Shadow Agent 0.21.0 · Arch Linux x86-64
 
 用一个窗口管理多个项目。每个项目可以包含多个互不嵌套的目录和多个 Agent。每个 Agent 独立配对、授权、运行和断开。Linux 后台持有连接，关闭窗口后可从应用菜单或托盘重新进入。
 
@@ -16,13 +16,28 @@ bash install.sh
 - 在应用菜单打开 **Shadow Agent**，也可用 `bash start.sh`。使用普通账户，无需管理员权限。首次使用这份源码构建的程序时，会将源码目录列为本地项目，所有远程权限默认关闭。
 - 构建脚本离线使用 `desktop/vendor/`，在版本检查和自检通过后原子替换 `desktop/dist/shadow-agent`。以后改动源码只需再运行 `bash build.sh`。已在运行的后台继续使用原版本，请在工作结束后从托盘退出并重开。
 - 安装脚本将启动器写入 `~/.local/share/applications/io.shadowagent.Shadow.desktop`，图标写入同一数据目录下的 `icons/hicolor/scalable/apps/`。启动器指向本工作树的可执行文件，移动项目后需再次运行安装脚本。已另设 XDG_DATA_HOME 时以该变量为准。
-- `desktop/` 是桌面端和后台，`work/` 是 Python 发送端，`tests/` 和 `sample/` 提供测试和样例。`server/` 包含 Vercel 项目源码和依赖锁文件。现有 **0.19.0 中继**支持此客户端，无需重新部署。若另行部署，仅将 `server/` 设为根目录，保留原 Production 的 PROBE_KEY、Private Blob 和区域配置。可通过[健康检查](https://shadow-vercel-drop-v0.vercel.app/health.json)查看中继版本。
+- `desktop/` 是桌面端和后台，`server/` 是独立中继，`work/` 是 Python 发送端，`skill/` 是 ChatGPT 端完整副本。`tests/` 和 `sample/` 提供测试和样例。
+
+## 部署自己的中继
+
+所有组件均可使用你自己的部署。先确定一个你控制的生产域名。下文的 `https://relay.example.org` 是占位示例。实际填写 HTTPS 根地址，不带账号、端口、路径、查询参数或片段。使用 ASCII 域名，桌面端和发送端必须使用同一个地址。
+
+1. 在 Vercel 中将项目的 Root Directory 设为 `server/`，使用该目录的锁文件与 `vercel.json`。区域默认 `sin1`，可按部署位置调整。连接一个 Private Blob 存储到 Production，确认绑定提供了 `BLOB_READ_WRITE_TOKEN` 或 `BLOB_STORE_ID`。
+2. 在自己的终端用 `openssl rand -hex 32` 生成 64 位小写十六进制口令，作为 Production 的 `PROBE_KEY`。只在中继和本机客户端填入口令。发送端不需要它。不要把口令、Blob 令牌或配对状态写到仓库或聊天里。
+3. 自定义域名需在 Vercel 绑定域名并设置 `SHADOW_RELAY_URL`，例如 `https://relay.example.org`。设置后只接受此地址。省略该变量时仅接受单层 `*.vercel.app` 地址。环境变量生效后部署。访问所选地址下的 `/health.json`，核对 `version` 为 `0.21.0`、`pairedReady` 为 `true`。这只检查配置，完整验证需一次配对和签名回执。
+4. 在桌面「设置 → 中继地址」填入相同地址并保存。在线对话中说明中继的公开地址，或在运行发送器的环境单独设置 `SHADOW_RELAY_URL`。也可用 `python3 -B work/text_tools.py --relay "$RELAY" pair`，其中 `RELAY` 是你的实际地址。详见[发送端说明](work/QUICKSTART.md)。
+
+常规 SA1 配对只使用 `/api/text/v3`，不需要预置公钥。若确实需要旧版连接自检，在发送端运行 `python3 work/auto.py --new --key "$HOME/shadow-work.key"`，私钥留在仓库之外。把输出的**公钥**设为中继的 `WORK_PUBLIC_KEY` 并在桌面「旧版连接自检」中填入相同公钥。设置它也会开启旧版接口。新部署默认关闭这些接口，`legacyEnabled` 为 `false`。
+
+### 从 0.20.0 升级
+
+已有的 0.19.0 中继仍可用于原地址的 SA1 配对。要使用自定义域名、限定生产域名或移除服务器的旧默认公钥，需将 `server/` 重新部署，保留自己的 Private Blob 和 `PROBE_KEY`。更新源码和构建不会中止已运行的后台。待现有任务结束后从托盘退出再打开。首次升级请保存中继地址并在本机重新输入一次口令，旧口令文件未记录所属中继。
 
 ## 项目与连接
 
 1. 点击「＋ 项目」，命名项目和首个 Agent。用「添加目录」选主目录和附加目录。用「＋ Agent」向当前项目添加新的连接实例。可在「管理项目」修改名称或移除配置，移除配置会保留磁盘文件。
 2. 选中侧栏中的 Agent，分别配置项目读写、隔离构建、项目自主运行、媒体读取、外部只读和管理员请求。在「管理目录」可按 Agent 排除附加目录、限制为仅媒体或允许接收媒体。需要不同主目录时请分成不同项目。
-3. 在对应的在线对话中请 @shadow-agent 生成独立配对码。把码贴入「远程工具」，核对 12 位指纹，首次在本机填写 PROBE_KEY，点击「授权并开启」。请勿把口令发到聊天中。每个实例需要不同的配对码，同一个码只能授权一次。
+3. 在对应的在线对话中告诉 @shadow-agent 你选定的 HTTPS 中继地址，请它生成独立配对码。把码贴入「远程工具」，核对 12 位指纹，首次在本机填写 PROBE_KEY，点击「授权并开启」。请勿把口令发到聊天中。每个实例需要不同的配对码，同一个码只能授权一次。
 4. 切换项目或 Agent 不会断开其他连接。连接期间该 Agent 的权限锁定，该项目的目录结构也会锁定。仍可调整其他未连接 Agent 的权限。并行任务若要修改相同文件，建议使用不同工作树。
 5. 点击「断开」只停止所选连接。关闭管理窗口后，远程会话和项目程序继续运行。托盘中的「断开全部连接」保留后台，「退出 Shadow Agent」停止所有连接并结束后台。关闭窗口前请保存本机编辑内容。需本机确认的请求请在超时前重新打开窗口处理。
 
@@ -31,13 +46,13 @@ bash install.sh
 | 内容 | 默认位置与行为 |
 | --- | --- |
 | 项目、目录、Agent、权限和全局设置 | `~/.config/io.shadowagent.Shadow/settings.json`，支持 XDG_CONFIG_HOME |
-| 共用 PROBE_KEY | `~/.local/share/io.shadowagent.Shadow/probe.key`，支持 XDG_DATA_HOME。明文文件权限 0600，应用目录 0700 |
+| 当前中继的 PROBE_KEY | `~/.local/share/io.shadowagent.Shadow/probe.key`，支持 XDG_DATA_HOME。明文文件权限 0600，应用目录 0700 |
 | 本机控制通道 | 优先使用 `$XDG_RUNTIME_DIR/io.shadowagent.Shadow/control.sock`，仅限同一用户 |
 | 配对码、在线授权、手选文件和会话日志 | 不写入设置，后台退出后需重新配对。不会自动登录或在系统启动时自启 |
 
 「设置」窗口可切换跟随系统、浅色、深色，调整字号、紧凑布局、恢复上次选择，设置系统环境代理、直连或手动 HTTP、HTTPS、SOCKS5 代理。手动地址需含端口，不含账号、密码或路径。代理变更对新连接生效。
 
-旧版不会保存 PROBE_KEY。新版默认在第一次连接成功后保存，以后可以留空。也可以在「设置」中主动保存、替换或清除，关闭记住口令会删除已保存的文件。保存口令不会自动授权新连接。
+默认在第一次连接成功后保存一组中继地址和口令。仅在该地址下可留空复用。改变地址仅影响新连接，为新中继保存口令会替换旧记录。也可以在「设置」中主动保存、替换或清除，关闭记住口令会删除已保存的文件。保存口令不会自动授权新连接。
 
 ## 项目自主运行
 
@@ -117,6 +132,10 @@ bash build.sh
 (cd desktop && CGO_ENABLED=0 go test -mod=vendor -buildvcs=false . ./internal/desk ./internal/notes)
 ```
 
+## 发布前检查
+
+从项目根目录运行 `python3 -B tools/audit_tracked.py --history`，扫描 Git 索引、未暂存的跟踪文件变更和本地引用可达的历史文件版本。仅列出来源、路径、行号和规则名。检查项包括口令、令牌、私钥、配对状态和敏感路径。请同时运行 `git status --short` 并人工复核拟发布的内容。规则检查不能覆盖所有格式，也不会检查未跟踪文件、外部服务或提交说明。
+
 ## 许可证
 
 Shadow Agent 的原创代码、文档和其他项目材料采用 [MIT Accelerationism (MITA-1.0)](LICENSE)。这是一份基于 MIT 的自定义源码可用许可证，标识为 `LicenseRef-MITA-1.0`。允许在遵守许可条件的前提下使用、修改、分发和商用。
@@ -125,4 +144,4 @@ Shadow Agent 的原创代码、文档和其他项目材料采用 [MIT Accelerati
 - 提供生成式 AI 服务的主体如在模型的数据流程中使用本项目或其知识，须在该模型完成训练后六个自然月内，通过公众可调用的 API 或公开权重提供该模型。完成时间以最后一次修改推理相关组件为准，包括权重和附加知识库。
 - 安全护栏不得阻断由项目知识支持的任何模型能力。此要求从模型受许可约束时起生效。
 
-具体条件以根目录的英文 [LICENSE](LICENSE) 为准。第三方组件保留各自的许可和声明，详见 [Go](desktop/licenses/Go.txt)、[purego](desktop/vendor/github.com/ebitengine/purego/LICENSE)、[D-Bus](desktop/vendor/github.com/godbus/dbus/v5/LICENSE) 和 [服务端依赖清单](server/package-lock.json)。
+运行 `desktop/dist/shadow-agent --license` 可查看随程序附带的许可全文。中继和 ChatGPT 端分别附有 `server/LICENSE` 和 `skill/assets/LICENSE.txt`。具体条件以根目录的英文 [LICENSE](LICENSE) 为准。第三方组件保留各自的许可和声明，详见 [Go](desktop/licenses/Go.txt)、[purego](desktop/vendor/github.com/ebitengine/purego/LICENSE)、[D-Bus](desktop/vendor/github.com/godbus/dbus/v5/LICENSE) 和 [服务端依赖清单](server/package-lock.json)。

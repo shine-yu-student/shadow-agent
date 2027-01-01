@@ -41,9 +41,9 @@ func challenge(key ed25519.PrivateKey, host, ticket string, n int) reply {
 }
 func TestChallengeBinding(t *testing.T) {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	c := client{Host, hex.EncodeToString(pub), nil}
+	c := client{"https://unit.example.org", hex.EncodeToString(pub), nil}
 	ticket := hexrand(32)
-	m := challenge(priv, Host, ticket, 0)
+	m := challenge(priv, "https://unit.example.org", ticket, 0)
 	now := time.Now()
 	if !verify(c, ticket, 0, m, now) {
 		t.Fatal("valid signature")
@@ -66,7 +66,7 @@ func TestPairBeforeSecret(t *testing.T) {
 		io.WriteString(w, `{"v":7,"version":"0.7.0","status":"configured","peer":"wrong"}`)
 	}))
 	defer s.Close()
-	c := client{s.URL, Peer, s.Client()}
+	c := client{s.URL, hexrand(32), s.Client()}
 	err := c.session(context.Background(), hexrand(32), nil, nil)
 	if err == nil || leaked {
 		t.Fatal(err, leaked)
