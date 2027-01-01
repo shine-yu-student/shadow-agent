@@ -1,0 +1,12 @@
+name = "shadow-agent-pages"
+pages_build_output_dir = "./public"
+compatibility_date = "2026-04-07"
+compatibility_flags = ["nodejs_compat"]
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+script_name = "shadow-agent-relay"
+
+[vars]
+SHADOW_RELAY_URL = "https://shadow-agent-pages.pages.dev"

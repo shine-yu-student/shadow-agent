@@ -351,7 +351,8 @@
                 </child>
                 <child>
                   <object class="GtkButton" id="choose">
-                    <property name="label">＋ 添加目录</property>
+                    <property name="label">＋ 添加工作区</property>
+                    <property name="tooltip-text">添加普通工作区目录；也可从管理目录页添加。</property>
                     <style>
                       <class name="plain" />
                     </style>
@@ -1499,11 +1500,6 @@
           </object>
         </child>
         <child>
-          <object class="GtkButton" id="addExternal">
-            <property name="label">＋ 添加外部目录</property>
-          </object>
-        </child>
-        <child>
           <object class="GtkButton" id="doneRoots">
             <property name="label">返回远程工具</property>
             <style>
@@ -1514,8 +1510,26 @@
       </object>
     </child>
     <child>
+      <object class="GtkBox">
+        <property name="spacing">10</property>
+        <child>
+          <object class="GtkButton" id="addWorkspace">
+            <property name="label">＋ 添加工作区目录</property>
+            <property name="tooltip-text">添加普通项目或素材目录，跟随当前 Agent 的项目和媒体授权。</property>
+            <style><class name="primary" /></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="addExternal">
+            <property name="label">＋ 添加只读文本目录</property>
+            <property name="tooltip-text">只读取配置、日志及文本，不提供项目写入或图片读取权限。</property>
+          </object>
+        </child>
+      </object>
+    </child>
+    <child>
       <object class="GtkLabel">
-        <property name="label">外部目录须在远程工具页开启「只读外部目录」。只共享文本，不继承项目或媒体权限。</property>
+        <property name="label">项目或素材请添加到工作区。只读文本目录仅用于配置、日志等文本，须开启「只读外部目录」。目录可在线调整，不需要重新配对。</property>
         <property name="xalign">0</property>
         <property name="wrap">true</property>
         <style>

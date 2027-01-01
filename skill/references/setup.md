@@ -64,3 +64,8 @@ python3 -m venv "$V"
 发送端超时与设备端的错误码可能不同。若会话仍可用且已授权核对，串行读回对应文件，与预期内容的 SHA-256 比较。无法确认时保留「结果未确认」状态，由用户核对 GTK 会话目录。不要自动重新写入或换码。
 
 管理员请求要求本机有 /usr/bin/pkexec，桌面会话中有已注册的认证代理，例如 hyprpolkitagent。若未开启「允许管理员请求」或设备既未列出所需操作也不支持草稿，直接告知。认证失败或未出现弹窗时不要在聊天或终端收集密码。
+
+
+## 可选 Cloudflare Workers / Pages
+
+若用户已部署 Cloudflare 中继，使用他明确提供的 HTTPS 根地址。/health.json 须显示 pairedReady=true、ws=true、textTools=3。桌面端使用 WSS 长连接；在线发送端默认自动协商，SHADOW_TRANSPORT=http 可使用同一中继的兼容 HTTPS。若 WebSocket 发送后回执不明，不得改走 HTTP 重放写入。Pages 入口需绑定已部署的 Durable Object Worker；PROBE_KEY 仅由用户保存在 Worker 和本机。与 Vercel 的配对状态不能混用。

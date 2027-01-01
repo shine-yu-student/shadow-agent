@@ -1,0 +1,14 @@
+{
+  "name": "shadow-agent-cloudflare-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "wrangler deploy --dry-run --outdir build/worker --config wrangler.toml",
+    "check:pages": "wrangler pages functions build pages/functions --outdir build/pages --project-directory pages --compatibility-date 2026-04-07 --compatibility-flag nodejs_compat",
+    "test": "npm run check && npm run check:pages && node test.mjs && SHADOW_CF_PAGES_BUNDLE=build/pages/index.js node test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0",
+    "miniflare": "5.20261217.1"
+  }
+}

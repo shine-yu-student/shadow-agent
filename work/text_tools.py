@@ -361,14 +361,76 @@ class TextSession:
         self.root=None
         self.key=key
         self.ticket=None
+        self.ws=None
+        self.transport=None
         self.client=httpx.Client(proxy=urllib.request.getproxies().get("https"),timeout=httpx.Timeout(32,connect=15),
             headers={"Cache-Control":"no-store","User-Agent":"Shadow-Text/0.12"},
             follow_redirects=False,limits=httpx.Limits(max_connections=1,max_keepalive_connections=1,keepalive_expiry=60))
     def __enter__(self):
         return self
     def __exit__(self,*exc):
+        if self.ws is not None:
+            try:self.ws.close()
+            except Exception:pass
         self.client.close()
+    def _select_transport(self):
+        # Opt-in to a trusted relay's advertised WebSocket endpoint before
+        # sending the first signed action. Never retry an uncertain WS action
+        # over HTTPS or another origin.
+        preference=os.getenv("SHADOW_TRANSPORT","auto").lower()
+        require(preference in ("auto","http","websocket"),"Invalid SHADOW_TRANSPORT")
+        if preference=="http" or preference=="auto" and self.host.endswith(".vercel.app"):
+            self.transport="http"
+            return
+        advertised=preference=="websocket"
+        if not advertised:
+            try:
+                with self.client.stream("GET",self.host+"/api/text/v3") as resp:
+                    if resp.status_code==200 and resp.headers.get("content-type","").split(";")[0]=="application/json":
+                        chunks=bytearray()
+                        for x in resp.iter_bytes(chunk_size=4096):
+                            chunks.extend(x)
+                            if len(chunks)>4096:break
+                        if len(chunks)<=4096:
+                            cfg=json.loads(chunks)
+                            advertised=cfg.get("v")==12 and cfg.get("ws") is True
+            except (httpx.HTTPError,ValueError):pass
+        if advertised:
+            try:
+                from websockets.sync.client import connect
+                at=int(time.time());nonce=secrets.token_hex(16);work=public_hex(self.key)
+                proof=self.key.sign(pack(DOMAIN+"ws",self.host,work,"work",at,nonce)).hex()
+                self.ws=connect("wss://"+self.host.removeprefix("https://")+"/api/text/v3/ws?role=work&work="+work,
+                    additional_headers={"X-Shadow-At":str(at),"X-Shadow-Nonce":nonce,"X-Shadow-Proof":proof},
+                    proxy=urllib.request.getproxies().get("https") or None,
+                    open_timeout=15,close_timeout=3,max_size=8*FRAME,compression=None)
+                self.transport="websocket"
+                return
+            except Exception:
+                if preference=="websocket":raise ValueError("WebSocket connection unavailable; no action was sent") from None
+        self.transport="http"
+    def _ws_post(self,msg):
+        request_id=secrets.token_hex(16)
+        try:
+            self.ws.send(json.dumps(dict(id=request_id,auth="",body=msg),ensure_ascii=False,separators=(",",":")))
+            raw=self.ws.recv(timeout=32)
+        except Exception:
+            raise ValueError("WebSocket result not confirmed; do not repeat a write") from None
+        require(isinstance(raw,str) and len(raw.encode())<=8*FRAME,"Oversized or invalid WebSocket response")
+        envelope=json.loads(raw)
+        require(type(envelope) is dict and set(envelope)=={"id","status","body"} and envelope["id"]==request_id
+                and type(envelope["status"]) is int,"Unmatched WebSocket response")
+        return self._response(envelope["status"],envelope["body"])
+    def _response(self,status,data):
+        require(type(data) is dict and data.get("v")==12)
+        if status!=200:
+            reason={401:"signature rejected",403:"forbidden",409:"busy or conflict",410:"session expired",
+                    504:"timeout, result not confirmed",503:"service unavailable"}.get(status,"request rejected")
+            raise ValueError("HTTP "+str(status)+" "+reason)
+        return data
     def _post(self,msg):
+        if self.transport is None:self._select_transport()
+        if self.transport=="websocket":return self._ws_post(msg)
         with self.client.stream("POST",self.host+"/api/text/v3",json=dict(msg,work=public_hex(self.key))) as resp:
             if resp.status_code==404:
                 raise ValueError("HTTP 404: verify the relay origin and /api/text/v3 deployment")
@@ -377,13 +439,7 @@ class TextSession:
             for piece in resp.iter_bytes(chunk_size=4096):
                 buf.extend(piece)
                 require(len(buf)<=8*FRAME,"Oversized response")
-            data=json.loads(buf)
-            require(type(data) is dict and data.get("v")==12)
-            if resp.status_code!=200:
-                reason={401:"signature rejected",403:"forbidden",409:"busy or conflict",410:"session expired",
-                        504:"timeout, result not confirmed",503:"service unavailable"}.get(resp.status_code,"request rejected")
-                raise ValueError("HTTP "+str(resp.status_code)+" "+reason)
-            return data
+            return self._response(resp.status_code,json.loads(buf))
     def discover(self):
         at=int(time.time())
         nonce=secrets.token_hex(16)

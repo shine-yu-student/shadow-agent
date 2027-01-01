@@ -47,3 +47,10 @@ coverage/
 *~
 .vercel
 .env*
+
+# Cloudflare local build/state and development secrets
+server/cloudflare/build/
+server/cloudflare/.wrangler/
+server/cloudflare/pages/.wrangler/
+server/cloudflare/.dev.vars*
+server/cloudflare/pages/.dev.vars*

@@ -31,7 +31,7 @@ type job struct {
 }
 type envelope struct {
 	V, Pairing                         int
-	Live                               bool
+	Live, WS                           bool
 	Status, Peer, Ticket, Device, Work string
 	Expires                            int64
 	Job                                *job
@@ -52,6 +52,9 @@ var errListen = errors.New("等待任务时与中继失去连接")
 var errResponse = errors.New("服务响应格式不正确")
 
 func (c channel) request(ctx context.Context, secret string, payload map[string]any) (envelope, error) {
+	if socket, _ := ctx.Value(relaySocketKey{}).(*relaySocket); socket != nil && payload != nil {
+		return socket.request(ctx, secret, payload)
+	}
 	var r envelope
 	method := "GET"
 	var body io.Reader
@@ -188,6 +191,12 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 	if cfg.Status != "ready" || cfg.Pairing != 1 || !cfg.Live {
 		return errors.New("请先升级中继至 0.19.0，未发送口令")
 	}
+	var socket *relaySocket
+	if cfg.WS {
+		socket = &relaySocket{host: c.host, peer: c.peer, http: c.http}
+		parent = context.WithValue(parent, relaySocketKey{}, socket)
+		defer socket.close()
+	}
 	pub, key, e := ed25519.GenerateKey(rand.Reader)
 	if e != nil {
 		return e
@@ -207,7 +216,11 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 	}
 	count := 0
 	defer func() {
-		end, stop := context.WithTimeout(context.Background(), 1500*time.Millisecond)
+		base := context.Background()
+		if socket != nil {
+			base = context.WithValue(base, relaySocketKey{}, socket)
+		}
+		end, stop := context.WithTimeout(base, 1500*time.Millisecond)
 		defer stop()
 		_, _ = c.request(end, first.Device, map[string]any{"op": "cancel", "ticket": first.Ticket})
 	}()

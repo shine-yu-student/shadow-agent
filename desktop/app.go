@@ -447,6 +447,7 @@ func (a *app) wire() {
 		nativeShow(d)
 	}
 	a.click("choose", func() { choose(false) })
+	a.click("addWorkspace", func() { choose(false) })
 	a.click("addExternal", func() { choose(true) })
 	a.click("up", func() { a.refresh(filepath.Dir(a.dir)) })
 	a.click("refresh", func() { a.refresh(a.dir) })

@@ -170,3 +170,8 @@ python3 -B "$S" --state "$P" media raw "$V" video.mp4
 ```sh
 python3 -B "$S" --state "$P" forget
 ```
+
+
+## Cloudflare WebSocket 中继（可选）
+
+使用用户明确指定的 Cloudflare Workers 或 Pages HTTPS 根地址配对，不能复用原 Vercel 配对。发送器默认自动协商 WebSocket；受限运行环境设置 SHADOW_TRANSPORT=http 使用兼容 HTTPS。SHADOW_TRANSPORT=websocket 可用于验证 WSS，失败后不重放未确认命令。设备端使用 WSS，签名和权限边界不变。

@@ -89,6 +89,7 @@ func (a *app) rootControls() {
 	limited := valid && a.folders[i].MediaOnly
 	sensitive(a.get("addExternal"), flag(a.canEditRoots() && a.root != nil))
 	can := a.canEditRoots()
+	sensitive(a.get("addWorkspace"), flag(can))
 	sensitive(a.get("promote"), flag(can && extra && !outside))
 	sensitive(a.get("excludeRoot"), flag(can && valid))
 	sensitive(a.get("receiveRoot"), flag(can && valid && !outside && !a.excluded[a.folders[i].Root]))
@@ -145,9 +146,9 @@ func (a *app) renderRoots(selected int) {
 		listRemove(list, w)
 	}
 	for i, f := range a.folders {
-		scope := "跟随工作区"
+		scope := "工作区 · 跟随授权"
 		if f.External {
-			scope = "外部 · 只读"
+			scope = "只读文本"
 		} else if i == 0 {
 			scope = "主目录"
 			if f.MediaOnly {
