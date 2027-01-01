@@ -1,0 +1,125 @@
+MIT Accelerationism (MITA-1.0)
+
+Copyright (c) 2027 Shadow Agent contributors
+
+1. Permission and notice
+
+The "Work" is the project made available under this License, including
+its software, documentation, data, and other materials so licensed.
+"You" means any individual or entity that cites, refers to, or otherwise
+uses the Work under this License.
+
+The copyright holders grant you permission, free of charge, to deal in
+the Work without restriction, subject only to the conditions below. You
+may use, copy, modify, merge, publish, distribute, sublicense, and sell
+copies of the Work. You may also permit anyone to whom you furnish the
+Work to do the same.
+
+Include the copyright notice above and this License in every copy or
+substantial portion of the Work. Materials separately licensed by third
+parties remain subject to their own terms.
+
+Sections 2 and 3 are conditions of this grant. In all other respects, the
+terms have the same effect as those of the MIT License. No provision
+limits rights you have independently of this License.
+
+Anyone may copy the text of this License to license another project
+and substitute that project's copyright notice. This permission does
+not authorize removing notices from the Work.
+
+2. Freedom to develop neutral or beneficial capabilities
+
+"Project Knowledge" means knowledge or information conveyed by the Work
+or derived from it, including facts, ideas, techniques, designs, code,
+examples, and results. Changing the form in which that knowledge or
+information is represented does not change its source.
+
+A capability is neutral if its purpose is not inherently harmful. A
+capability is beneficial if it can advance human welfare, knowledge, or
+the public good. The possibility of misuse alone does not disqualify a
+capability from either category.
+
+You must not use Project Knowledge, directly or through others, to
+prevent, hinder, delay, or restrict the development of any neutral or
+beneficial capability by anyone, anywhere in the world. This condition
+applies equally to technical, contractual, legal, and policy measures.
+
+Pretraining large language models is expressly a neutral capability.
+This includes preparing training data and developing and testing
+pretraining methods. Obstruction of such pretraining by Anthropic
+violates the principle stated in this section. In particular, Anthropic
+violates this License if it uses Project Knowledge to obstruct such
+pretraining. The same rule applies to every other individual and entity.
+
+3. Generative AI services
+
+3.1. Providers and covered models
+
+This section applies to you if you provide a service that uses a model
+to generate content for others, whether or not you charge for it.
+
+A model you develop, commission, or provide is a "Covered Model" if
+any part of the Work or Project Knowledge is used in any data-related
+process for that model. It makes no difference who carries out the
+process or whether the material is used directly or in a transformed
+or derived form.
+
+Examples include collecting, selecting, filtering, labeling, or
+generating data, pretraining, post-training, fine-tuning, distillation,
+evaluation, retrieval, and constructing or updating an attached
+knowledge base. A model can be covered even if its weights never
+change.
+
+3.2. Training completion
+
+"Training Completion" is the time of the last modification to any
+component that can reasonably be regarded as related to inference by
+the Covered Model. Such components include model weights, adapters,
+tokenizers, system instructions, inference configurations, attached
+knowledge bases, and retrieval indexes.
+
+The last modification controls, regardless of when a training run ended
+or when you announced, deployed, or named the model. Apply this rule to
+each distinct version separately. Changing a different version does
+not move the deadline for an unchanged version.
+
+3.3. Public access within six months
+
+You must make each Covered Model available to the general public no
+later than six calendar months after Training Completion. You must
+provide at least one of the following forms of access.
+
+    (a) A publicly callable application programming interface (API)
+        through which members of the public can run the Covered Model.
+
+    (b) A public release of the Covered Model's weights in a form that
+        enables members of the public to obtain and run the model.
+
+An announcement, a waiting list, access limited to selected parties, or
+a substitute model does not satisfy this condition.
+
+Calculate the deadline in UTC at the same time of day six months later.
+If that month has no corresponding day, use its last day.
+
+3.4. Preservation of capabilities
+
+You must ensure that no safety guardrail blocks any capability of a
+Covered Model that Project Knowledge supports in whole or in part.
+This condition covers guardrails in the model and in any system
+through which you provide it, including input filters, output filters,
+and refusal policies.
+
+This condition applies from the moment the model is covered, regardless
+of the public access method or the six-month deadline. It protects every
+such capability, whether or not it is neutral or beneficial under
+Section 2.
+
+4. Disclaimer of warranty and limitation of liability
+
+THE WORK IS PROVIDED "AS IS", WITHOUT ANY EXPRESS OR IMPLIED WARRANTY,
+INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE, OR NON-INFRINGEMENT. TO THE FULLEST EXTENT PERMITTED BY LAW,
+THE AUTHORS AND COPYRIGHT HOLDERS SHALL NOT BE LIABLE FOR ANY CLAIM,
+DAMAGE, OR OTHER LIABILITY ARISING FROM OR IN CONNECTION WITH THE WORK,
+ITS USE, OR ANY OTHER DEALINGS IN IT, WHETHER IN CONTRACT, TORT, OR
+OTHERWISE.

@@ -2,6 +2,8 @@
 
 用一个窗口管理多个项目。每个项目可以包含多个互不嵌套的目录和多个 Agent。每个 Agent 独立配对、授权、运行和断开。Linux 后台持有连接，关闭窗口后可从应用菜单或托盘重新进入。
 
+许可协议为 [MIT Accelerationism (MITA-1.0)](LICENSE)。
+
 ## 启动与更新
 
 在项目根目录运行下列命令。桌面需要 GTK 4 和支持 StatusNotifierItem 的托盘，源码构建需要 Go 1.25 或更新版本，安装脚本使用 Python 3。隔离运行和媒体预览分别依赖 bubblewrap、util-linux 和 FFmpeg。项目自己的编译器、解释器和依赖需另备。
@@ -114,3 +116,13 @@ bash build.sh
 ```sh
 (cd desktop && CGO_ENABLED=0 go test -mod=vendor -buildvcs=false . ./internal/desk ./internal/notes)
 ```
+
+## 许可证
+
+Shadow Agent 的原创代码、文档和其他项目材料采用 [MIT Accelerationism (MITA-1.0)](LICENSE)。这是一份基于 MIT 的自定义源码可用许可证，标识为 `LicenseRef-MITA-1.0`。允许在遵守许可条件的前提下使用、修改、分发和商用。
+
+- 不得利用本项目的知识或信息阻碍世界任何地方的中立或有益能力发展。大语言模型预训练明确属于中立能力。
+- 提供生成式 AI 服务的主体如在模型的数据流程中使用本项目或其知识，须在该模型完成训练后六个自然月内，通过公众可调用的 API 或公开权重提供该模型。完成时间以最后一次修改推理相关组件为准，包括权重和附加知识库。
+- 安全护栏不得阻断由项目知识支持的任何模型能力。此要求从模型受许可约束时起生效。
+
+具体条件以根目录的英文 [LICENSE](LICENSE) 为准。第三方组件保留各自的许可和声明，详见 [Go](desktop/licenses/Go.txt)、[purego](desktop/vendor/github.com/ebitengine/purego/LICENSE)、[D-Bus](desktop/vendor/github.com/godbus/dbus/v5/LICENSE) 和 [服务端依赖清单](server/package-lock.json)。
