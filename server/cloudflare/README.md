@@ -14,6 +14,13 @@ Vercel 中继保持原样。此目录提供 Cloudflare Durable Objects + WebSock
 
 官方文档：[Pages DO 绑定](https://developers.cloudflare.com/pages/functions/bindings/)、[WebSocket Hibernation](https://developers.cloudflare.com/durable-objects/best-practices/websockets/)、[Durable Objects 计费](https://developers.cloudflare.com/durable-objects/platform/pricing/)、[1101 与异常排查](https://developers.cloudflare.com/workers/observability/errors/)。
 
+## 会话保活参数与免费额度
+
+- `wrangler.toml` 的 `[vars] SHADOW_LEASE_MINUTES` 控制中继允许的滚动租期（整数 5–1440 分钟，默认 30；无效值回退默认）。修改后重新部署现有 Worker 即可，Pages 入口无需重建。初始租约仍为 5 分钟以兼容旧桌面端，配对码仍有 10 分钟有效期。
+- 仅已认证设备在当前序号监听时可续租；剩余不足配置租期的 2/3 时续期。设备每次收到新的有效续租期限后，在断线恢复时以此期限为准；旧中继仍使用旧的恢复上限。退出、撤销或明确过期均不会自动恢复授权。 为兼容旧在线发送器，工作端 discover / status 返回最多约 13 分 45 秒的可刷新观察期，而不是实际租期；本机设备收到的已认证续租确认返回真正的续租期限。
+- 桌面设置的「自动重连间隔」为 5–300 秒（默认 60 秒），仅在连接故障后生效，正常在线不会不断创建 WebSocket。协议 Ping 不产生计算请求。空闲时约每 14 秒一次监听，全天每 Agent 约 6171 条周期监听消息；30 分钟租期的续租确认会触发约 144 次额外订阅，合计约 6315 条入站消息（约 316 次计费请求）；30 分钟租期约每 10 分钟写一次状态和 Alarm。实际用量还取决于文件操作、Agent 数量、执行时间、重连及其他 Workers。请以 Cloudflare 计费面板为准。
+- 不建议将租期设为极长值或将重试间隔设为过短值；长租期意味设备断开后原授权状态被保留更久。收到 401/403/410 时仍会停止重连。
+
 ## 本地离线配置和测试
 
 需要 Node.js 和 npm。以下命令只构建和测试，不登录、不部署：

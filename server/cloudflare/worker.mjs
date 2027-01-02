@@ -4,7 +4,18 @@ import {allowsRelay} from "../lib/peer.js";
 import {hex,hash,equal,fields,seq,WIRE,fresh,resultOK,authentic,bounded,pairPrefix,validAction,callBytes,answerBytes} from "../lib/stream-protocol.js";
 import {gateway,failure} from "./gateway.mjs";
 
-const now=()=>Date.now(), LEASE=300000;
+const now=()=>Date.now(), INITIAL_LEASE_MS=300000, DEFAULT_LEASE_MINUTES=30;
+// Existing online senders reject discover.expires over 910 seconds. Expose
+// only a short observation window to them; they rediscover as it approaches.
+// 825s leaves clock-skew headroom for the signed request freshness window.
+const WORK_DISCOVERY_WINDOW_MS=825000;
+function rollingLeaseMs(env){
+  // Environment values are administered on the relay, never by the sender.
+  // Reject fractional, negative, zero, oversized or malformed values.
+  const value=String(env.SHADOW_LEASE_MINUTES??DEFAULT_LEASE_MINUTES);
+  const minutes=/^[0-9]+$/.test(value)?Number(value):NaN;
+  return (Number.isSafeInteger(minutes)&&minutes>=5&&minutes<=1440?minutes:DEFAULT_LEASE_MINUTES)*60000;
+}
 const goodKey=x=>hex(x,64)&&!/^0+$/.test(x);
 const response=(status,tag,extra={})=>({status,body:{v:12,status:tag,...extra}});
 const jsonReply=r=>Response.json(r.body,{status:r.status,headers:{"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
@@ -97,7 +108,7 @@ export class Relay extends DurableObject {
       if(!fields(x,"op","pub","until","live")||x.live!==true||!goodKey(x.pub)||x.pub===work||!Number.isSafeInteger(x.until)||x.until<=Math.floor(now()/1000)||x.until>Math.floor(now()/1000)+615)return response(400,"bad_invite");
       return this.serial(async()=>{
         if(await this.slot())return response(409,"invite_used");
-        const ticket=randomBytes(32).toString("hex"),bearer=randomBytes(32).toString("hex"),expires=now()+LEASE;
+        const ticket=randomBytes(32).toString("hex"),bearer=randomBytes(32).toString("hex"),expires=now()+INITIAL_LEASE_MS;
         const s={host,work,ticket,pub:x.pub,device:hash(bearer),expires,until:x.until,seq:0,closed:false,pending:null,last:null};
         await this.save(s);await this.ctx.storage.setAlarm(Math.max(expires,x.until*1000)+1000);
         ws.serializeAttachment({...a,authorized:true});
@@ -109,7 +120,8 @@ export class Relay extends DurableObject {
       const s=await this.slot();
       if(s&&(s.closed||s.expires<=now()))return response(410,"closed");
       if(!s)return response(200,"idle");
-      return response(200,"open",{ticket:s.ticket,pub:s.pub,seq:s.seq,expires:s.expires});
+      return response(200,"open",{ticket:s.ticket,pub:s.pub,seq:s.seq,
+        expires:Math.min(s.expires,now()+WORK_DISCOVERY_WINDOW_MS)});
     }
     if(!hex(x.ticket,64)||x.op!=="cancel"&&!seq(x.seq))return response(400,"bad_request");
     if(x.op==="call"){
@@ -131,10 +143,20 @@ export class Relay extends DurableObject {
       }
       if(x.op==="listen"){
         if(!fields(x,"op","ticket","seq")||x.seq!==s.seq)return response(409,"sequence_conflict");
-        if(s.expires-now()<150000){s.expires=now()+LEASE;await this.save(s);await this.ctx.storage.setAlarm(Math.max(s.expires,s.until*1000)+1000);}
+        const lease=rollingLeaseMs(this.env),renewed=s.expires-now()<lease*2/3;
+        if(renewed){s.expires=now()+lease;await this.save(s);await this.ctx.storage.setAlarm(Math.max(s.expires,s.until*1000)+1000);}
         // An attachment is only a small subscription/cursor, not file data.
-        // Waiting consumes no timer or long-poll request in the Durable Object.
-        ws.serializeAttachment({...a,authorized:true,listen:{id,seq:x.seq}});
+        // Confirm actual expiry on the first valid subscription of this socket
+        // and after each renewal. Legacy clients already understand "waiting"
+        // and may immediately resubscribe once; subsequent idle subscriptions
+        // get no response until a task or the client's own idle timeout.
+        const acknowledge=renewed||!a.leaseAcked;
+        ws.serializeAttachment({...a,authorized:true,leaseAcked:true,listen:{id,seq:x.seq}});
+        // Send the acknowledgement under the same serialization lock, so a
+        // queued task cannot be dispatched before its expiry information. Keep
+        // the idle subscription installed: a task can arrive on the earlier ID
+        // while a legacy client is issuing a fresh listen for the same cursor.
+        if(acknowledge&&!send(ws,id,response(202,"waiting",{expires:s.expires})))closed(ws,1011,"listen acknowledgement failed");
         return null;
       }
       if(x.op!=="reply"||!fields(x,"op","ticket","seq","nonce","proof","result","signature"))return response(400,"bad_request");

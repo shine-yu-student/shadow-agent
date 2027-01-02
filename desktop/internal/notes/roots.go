@@ -471,7 +471,7 @@ func (l *LiveFolders) prepare(grants []FolderGrant, desired *LivePolicy) (plan *
 		p.policy = *desired
 	}
 	share, code, live := p.policy.Media, p.policy.Project, p.policy.Programs
-	if (!code && (live || p.policy.Build)) || (live && p.policy.AdminContext != nil) {
+	if !code && (live || p.policy.Build) {
 		return nil, errors.New("项目运行权限组合无效")
 	}
 	if p.policy.AdminContext == nil {

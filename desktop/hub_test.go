@@ -44,8 +44,11 @@ func TestLocalSettings(t *testing.T) {
 	k := strings.Repeat("a", 64)
 	c.Preferences.ProxyMode = "manual"
 	c.Preferences.Theme = "dark"
+	c.Preferences.ReconnectSeconds = 120
 	c.Preferences.Proxy = "socks5://127.0.0.1:1080"
 	c.Projects[0].Agents[0].Policy.Project = true
+	c.Projects[0].Agents[0].Policy.Programs = true
+	c.Projects[0].Agents[0].Policy.Admin = true
 	var out Settings
 	if err := h.Save(Revision{Config: c, Key: k}, &out); err != nil || !out.HasKey {
 		t.Fatal(err)
@@ -65,7 +68,7 @@ func TestLocalSettings(t *testing.T) {
 		t.Fatal(e)
 	}
 	cfg := fresh.cfg
-	if !cfg.Projects[0].Agents[0].Policy.Project || cfg.Preferences != c.Preferences {
+	if p := cfg.Projects[0].Agents[0].Policy; !p.Project || !p.Programs || !p.Admin || cfg.Preferences != c.Preferences {
 		t.Fatal("configuration lost")
 	}
 	if k2, e := h.path.loadKey(testRelay); e != nil || k2 != k {
@@ -223,6 +226,22 @@ func TestParallelAgentsAndWindowLifetime(t *testing.T) {
 	raw, _ := os.ReadFile(h.path.configFile())
 	if strings.Contains(string(raw), code1) || strings.Contains(string(raw), code2) {
 		t.Fatal("pairing code persisted")
+	}
+}
+
+func TestReconnectSettingBounds(t *testing.T) {
+	c := initial()
+	if c.Preferences.retrySeconds() != 60 {
+		t.Fatal("wrong default")
+	}
+	for _, tc := range []struct {
+		value int
+		valid bool
+	}{{0, true}, {5, true}, {60, true}, {300, true}, {4, false}, {301, false}, {-1, false}} {
+		c.Preferences.ReconnectSeconds = tc.value
+		if err := c.validate(); (err == nil) != tc.valid {
+			t.Fatal(tc, err)
+		}
 	}
 }
 

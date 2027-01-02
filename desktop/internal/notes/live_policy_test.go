@@ -82,6 +82,34 @@ func TestChangeSessionPermissions(t *testing.T) {
 		if set.admin == nil {
 			t.Fatal("request switch ignored")
 		}
+		admin := set.admin
+		apply(LivePolicy{Project: true, Programs: true, AdminContext: local})
+		if set.admin != admin || !set.roots[0].w.programs {
+			t.Fatal("independent grants did not coexist")
+		}
+		var scope struct {
+			Admin bool `json:"admin_requests"`
+			Roots []struct {
+				Process bool `json:"process"`
+			} `json:"roots"`
+		}
+		if json.Unmarshal([]byte(set.scope().Output), &scope) != nil || !scope.Admin || len(scope.Roots) != 1 || !scope.Roots[0].Process {
+			t.Fatal("scope failed to advertise both grants")
+		}
+		rootID := tag()
+		apply(LivePolicy{Project: true, Programs: true})
+		if set.admin != nil || !set.roots[0].w.programs || tag() != rootID {
+			t.Fatal("admin revoke changed program grant")
+		}
+		apply(LivePolicy{Project: true, Programs: true, AdminContext: local})
+		if set.admin == nil || set.admin == admin || tag() != rootID {
+			t.Fatal("admin regrant changed program grant")
+		}
+		admin = set.admin
+		apply(LivePolicy{Project: true, AdminContext: local})
+		if set.admin != admin || set.roots[0].w.programs {
+			t.Fatal("program revoke changed admin grant")
+		}
 		apply(LivePolicy{})
 		if set.admin != nil {
 			t.Fatal("request approval still active")

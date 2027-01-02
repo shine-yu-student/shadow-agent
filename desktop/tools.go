@@ -19,9 +19,8 @@ func (a *app) toolsControls() {
 	editable := can || (active && a.canEditRoots() && a.view.States[a.cfg.Active].Ready)
 	sensitive(a.get("projectMode"), flag(editable))
 	sensitive(a.get("folderMedia"), flag(editable))
-	live := checkActive(a.get("projectPrograms")) != 0
 	sensitive(a.get("projectPrograms"), flag(editable && runtime.GOOS == "linux"))
-	sensitive(a.get("allowAdmin"), flag(editable && runtime.GOOS == "linux" && !live))
+	sensitive(a.get("allowAdmin"), flag(editable && runtime.GOOS == "linux"))
 	sensitive(a.get("externalMode"), flag(a.canEditRoots() && a.root != nil && a.externalCount() > 0))
 	sensitive(a.get("buildMode"), flag(editable && project))
 	sensitive(a.get("snapshot"), flag(can && a.doc.Exists && !project))
@@ -67,7 +66,6 @@ func (a *app) wireTools() {
 			if checkActive(a.get("projectMode")) == 0 {
 				setCheck(a.get("projectMode"), 1)
 			}
-			setCheck(a.get("allowAdmin"), 0)
 			a.info("项目内可运行程序、读写和删除文件，含隐藏文件。请仅选择专用项目目录。")
 		}
 		if a.root != nil && checkActive(a.get("projectMode")) != 0 {

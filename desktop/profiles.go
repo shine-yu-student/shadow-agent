@@ -19,7 +19,7 @@ const applicationID = "io.shadowagent.Shadow"
 
 type Preferences struct {
 	Theme, ProxyMode, Proxy, Relay, ProbePeer string
-	Font                                      int
+	Font, ReconnectSeconds                    int
 	Compact, Restore, Remember                bool
 }
 type FolderSpec struct {
@@ -47,6 +47,14 @@ type Config struct {
 	Projects    []Project
 }
 
+// A zero value belongs to settings written before reconnect was configurable.
+func (p Preferences) retrySeconds() int {
+	if p.ReconnectSeconds == 0 {
+		return 60
+	}
+	return p.ReconnectSeconds
+}
+
 func newAgent(name string) Agent {
 	var b [12]byte
 	rand.Read(b[:])
@@ -54,7 +62,7 @@ func newAgent(name string) Agent {
 }
 func initial() Config {
 	first := newAgent("Agent 1")
-	return Config{1, first.ID, Preferences{Theme: "system", Font: 14, ProxyMode: "system", Remember: true, Restore: true}, []Project{{Name: "我的项目", Agents: []Agent{first}}}}
+	return Config{1, first.ID, Preferences{Theme: "system", Font: 14, ReconnectSeconds: 60, ProxyMode: "system", Remember: true, Restore: true}, []Project{{Name: "我的项目", Agents: []Agent{first}}}}
 }
 
 // Use the source checkout as a local project only on a fresh install.
@@ -100,6 +108,9 @@ func (c *Config) validate() error {
 	if c.Schema != 1 || !slices.Contains([]string{"system", "light", "dark"}, f.Theme) || f.Font < 12 || f.Font > 20 {
 		return errors.New("不支持的设置版本、主题或文字大小")
 	}
+	if n := f.retrySeconds(); n < 5 || n > 300 {
+		return errors.New("自动重连间隔须为 5 至 300 秒")
+	}
 	if f.Relay != "" {
 		canonical, e := probe.RelayOrigin(f.Relay)
 		if e != nil || f.Relay != canonical {
@@ -136,7 +147,7 @@ func (c *Config) validate() error {
 			ids[a.ID] = true
 			peers[a.Name] = true
 			v := a.Policy
-			if (v.Programs || v.Build) && !v.Project || v.Programs && v.Admin {
+			if (v.Programs || v.Build) && !v.Project {
 				return errors.New("项目运行权限组合无效")
 			}
 			for _, d := range p.Folders {

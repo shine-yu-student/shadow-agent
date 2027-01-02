@@ -453,7 +453,9 @@ func (h *Hub) waitRetry(ctx context.Context, s *session, message string) bool {
 	s.retry = ch
 	s.state.CanRetry = true
 	s.state.Status = "等待重连"
-	if deadline, ok := ctx.Deadline(); ok {
+	if deadline, ok := notes.IdleRetryDeadline(ctx); ok {
+		message += " · 将自动重试，也可点尝试重连；最迟 " + deadline.Local().Format("15:04:05") + "，以中继租期为准"
+	} else if deadline, ok := ctx.Deadline(); ok {
 		message += " · 请在 " + deadline.Local().Format("15:04:05") + " 前尝试重连"
 	}
 	s.log(message)
@@ -532,6 +534,11 @@ func (h *Hub) run(ctx context.Context, s *session, folders []FolderSpec, v Permi
 	ctx = notes.WithFolders(ctx, roots[1:])
 	ctx = notes.WithLiveFolders(ctx, s.liveFolders)
 	ctx = notes.WithRetry(ctx, func(wait context.Context, reason string) bool { return h.waitRetry(wait, s, reason) })
+	ctx = notes.WithIdleRetryDelay(ctx, func() time.Duration {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return time.Duration(h.cfg.Preferences.retrySeconds()) * time.Second
+	})
 	ctx = notes.WithReceivers(ctx, receive...)
 	if v.External {
 		ctx = notes.WithExternal(ctx)

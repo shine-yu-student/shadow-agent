@@ -5,6 +5,7 @@ description: 在用户明确使用 Shadow Agent、shadow-agent 或 shadow-test�
 
 
 
+
 # Shadow Agent
 
 许可：MIT Accelerationism (MITA-1.0)，完整条款见 [LICENSE.txt](assets/LICENSE.txt)。
@@ -19,7 +20,7 @@ description: 在用户明确使用 Shadow Agent、shadow-agent 或 shadow-test�
 
 0.16.0 起写回生成图片、音频或视频时，确认目标根目录的 media_put=true，按任务用 `--root r2 media put "$ARTIFACT" "作品/图.png"` 新建。external=true 的外部目录允许 list、read，不继承写入和构建权限。目录编号取自本次 run scope。
 
-当用户需要管理系统时，先读[管理员请求](references/project.md)。GTK 勾选「允许管理员请求」后，用 admin list 查询当前权限。0.17.0 起可用 admin request 申请列出的单次操作，签名有效且 admin.state=completed 才能报告完成。0.18.0 起若用户要求的操作超出列表，且 enabled 和 proposals 均为 true，可按任务发送 admin propose 草稿供本机核对。用户按需导入并在客户端自主决定是否授权运行，无需输入命令。imported 仅表示已导入，不能报告运行成功。保留 admin.request，等待中仅查原编号的 admin status。拒绝、断线或结果不明时不得重发。永不索取密码。
+当用户需要管理系统时，先读[管理员请求](references/project.md)。GTK 勾选「允许管理员请求」后，用 admin list 查询当前权限。0.17.0 起可用 admin request 申请列出的单次操作，签名有效且 admin.state=completed 才能报告完成。0.18.0 起若用户要求的操作超出列表，且 enabled 和 proposals 均为 true，可按任务发送 admin propose 草稿供本机核对。用户按需导入并在客户端自主决定是否授权运行，无需输入命令。imported 仅表示已导入，不能报告运行成功。保留 admin.request，等待中仅查原编号的 admin status。拒绝、断线或结果不明时不得重发。永不索取密码。管理员请求可独立于项目自主运行启用（旧版互斥）。一切管理员操作仍须单独由本机用户核对并认证，项目运行本身不获得管理员权限。
 
 ## 多个项目和 Agent
 
@@ -31,7 +32,7 @@ description: 在用户明确使用 Shadow Agent、shadow-agent 或 shadow-test�
 
 当验签后的 scope 返回 hot_permissions=true，本机用户可以在线切换项目读写及移除、隔离构建和测试、项目自主运行、共享媒体只读、外部只读和允许管理员请求。开关由本机用户控制。变更后重新运行不带 --root 的 run scope，核对新编号和各项能力。旧编号、版本、媒体 ID 和进行中的任务可能已失效。未声明此能力时，会话级权限变更仍需本机重新授权。
 
-网络中断时，若桌面显示「等待重连」，保留该实例的私有状态和指纹，提示用户选中该 Agent 并点「尝试重连」。恢复后用同一状态验签并重新查询 scope。回执未确认时先读回核对，禁止重放写入或重新启动任务。主动断开、授权过期或校验失败不能用重连恢复。
+网络中断时，若桌面显示「等待重连」，保留该实例的私有状态和指纹。支持空闲自动重连的设备会在原租约内重试；用户也可选中该 Agent 并点「尝试重连」，旧版需要手动点击。恢复后用同一状态验签并重新查询 scope。未确认回执仍按原请求核对，禁止重放写入或重新启动任务。主动断开、授权过期或校验失败不能用重连恢复。
 
 每个实例按标签分别保留当前对话内的私有状态 P、指纹和已验签目录，跨消息回合复用，禁止混用。发送最终回复、结束一次具体任务、关闭发送端 WebSocket 或工具进程正常退出，都不等于用户断开授权；不得据此执行 forget 或删除配对状态。无需让后台发送进程持续运行或主动保活。用户说已开启或已就绪时，先核对正在等待的实例。安装完成和配对成功分别验证。不要仅因重开管理窗口或重复使用提示就换码。0.20.0 起关闭窗口后后台连接继续，从托盘退出会终止所有连接。后台重启后配置会恢复，在线授权需重新配对。旧客户端仍需保持窗口开启。
 

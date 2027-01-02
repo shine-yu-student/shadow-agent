@@ -40,9 +40,27 @@ func checkProgramRoot(root *os.Root) error {
 			return errors.New("不支持在系统目录自主运行")
 		}
 	}
-	for _, s := range strings.Split(p, "/") {
-		if strings.HasPrefix(s, ".") {
-			return errors.New("请使用独立项目目录，不能选择隐藏配置目录")
+	// A specific user-selected application configuration directory may be a
+	// project even when an ancestor has a dot prefix. Reject broad home
+	// containers and known credential/private roots, not visibility itself.
+	if home != "" {
+		for _, rel := range []string{".config", ".cache", ".local", ".local/share", ".local/state"} {
+			if p == filepath.Join(home, rel) {
+				return errors.New("请选择具体的应用配置子目录")
+			}
+		}
+	}
+	for _, part := range strings.Split(p, "/") {
+		if !strings.HasPrefix(part, ".") {
+			continue
+		}
+		name := strings.TrimLeft(strings.ToLower(part), ".")
+		if privatePart(name) {
+			return errors.New("不支持在敏感或凭据目录自主运行")
+		}
+		switch name {
+		case "aws", "azure", "kube", "docker", "codex", "claude", "chatgpt", "mozilla", "git", "gnupg", "ssh", "password-store":
+			return errors.New("不支持在敏感或凭据目录自主运行")
 		}
 	}
 	return nil

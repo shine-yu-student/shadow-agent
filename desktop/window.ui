@@ -1885,6 +1885,36 @@
                         </style>
                       </object>
                     </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="orientation">horizontal</property>
+                        <property name="spacing">9</property>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label">自动重连间隔（秒）</property>
+                            <property name="xalign">0</property>
+                            <property name="hexpand">true</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkEntry" id="retrySeconds">
+                            <property name="input-purpose">digits</property>
+                            <property name="max-length">3</property>
+                            <property name="width-chars">5</property>
+                            <property name="placeholder-text">60</property>
+                            <style><class name="input" /></style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="wrap">true</property>
+                        <property name="label">5–300 秒，默认 60 秒。只在网络故障且会话仍有效时等待自动重试，不影响正常工具调用；也可立即手动重连。</property>
+                        <property name="xalign">0</property>
+                        <style><class name="small" /></style>
+                      </object>
+                    </child>
                   </object>
                 </child>
                 <child>

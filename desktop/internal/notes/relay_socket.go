@@ -25,6 +25,7 @@ type relaySocket struct {
 	conn       *websocket.Conn
 	in         <-chan socketMessage
 	stop       context.CancelFunc
+	lastPong   time.Time
 }
 type socketMessage struct {
 	ID     string          `json:"id"`
@@ -42,6 +43,7 @@ func (s *relaySocket) reset() {
 		s.conn = nil
 	}
 	s.in = nil
+	s.lastPong = time.Time{}
 }
 func (s *relaySocket) close() { s.mu.Lock(); defer s.mu.Unlock(); s.reset() }
 func (s *relaySocket) connect(ctx context.Context, token string) error {
@@ -61,6 +63,7 @@ func (s *relaySocket) connect(ctx context.Context, token string) error {
 	life, stop := context.WithCancel(context.Background())
 	ch := make(chan socketMessage, 8)
 	s.conn, s.in, s.stop = c, ch, stop
+	s.lastPong = time.Now()
 	go func() {
 		defer close(ch)
 		for {
@@ -106,6 +109,20 @@ func (s *relaySocket) request(ctx context.Context, token string, payload map[str
 			}
 			return envelope{}, e
 		}
+	}
+	// A local idle-listen timer can otherwise look healthy during a silent,
+	// half-open connection. The read goroutine receives RFC 6455 pongs;
+	// Cloudflare handles these control frames without waking an idle DO.
+	// Ping does not renew authorization: only the following listen does.
+	if listen && time.Since(s.lastPong) >= time.Minute {
+		ping, stop := context.WithTimeout(ctx, 5*time.Second)
+		e := s.conn.Ping(ping)
+		stop()
+		if e != nil {
+			s.reset()
+			return envelope{}, errListen
+		}
+		s.lastPong = time.Now()
 	}
 	id := nonce(16)
 	raw, e := json.Marshal(map[string]any{"id": id, "auth": token, "body": payload})
@@ -163,6 +180,7 @@ func (s *relaySocket) request(ctx context.Context, token string, payload map[str
 				s.reset()
 				return envelope{}, errResponse
 			}
+			s.lastPong = time.Now()
 			// A task for a timed-out idle subscription is still valid if its
 			// signed sequence is the one currently requested. Never accept a
 			// stale task under a different sequence.

@@ -5,6 +5,7 @@ import (
 	"github.com/ebitengine/purego"
 	"shadow.local/agent/internal/probe"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -44,6 +45,7 @@ func (a *app) fillPrefs(p Preferences) {
 	setCheck(a.get("restore"), flag(p.Restore))
 	comboSet(a.get("proxyMode"), int32(slices.Index(proxies, p.ProxyMode)))
 	editSet(a.get("proxy"), p.Proxy)
+	editSet(a.get("retrySeconds"), strconv.Itoa(p.retrySeconds()))
 	editSet(a.get("relay"), p.Relay)
 	editSet(a.get("probePeer"), p.ProbePeer)
 	setCheck(a.get("remember"), flag(p.Remember))
@@ -92,6 +94,12 @@ func (a *app) setupSettings() {
 	a.click("saveSettings", func() {
 		c := cloneConfig(a.cfg)
 		p := Preferences{Theme: themes[comboGet(a.get("theme"))], Font: 12 + int(comboGet(a.get("font"))), Compact: a.checked("compact"), Restore: a.checked("restore"), ProxyMode: proxies[comboGet(a.get("proxyMode"))], Remember: a.checked("remember")}
+		n, err := strconv.Atoi(strings.TrimSpace(editText(a.get("retrySeconds"))))
+		if err != nil || n < 5 || n > 300 {
+			a.label("settingsError", "自动重连间隔须为 5 至 300 秒")
+			return
+		}
+		p.ReconnectSeconds = n
 		if p.ProxyMode == "manual" {
 			p.Proxy = strings.TrimSpace(editText(a.get("proxy")))
 		}
@@ -124,6 +132,6 @@ func (a *app) setupSettings() {
 		closeDialog()
 		a.appearance()
 		a.poll()
-		a.info("设置已保存，中继和代理变更对新连接生效。")
+		a.info("设置已保存。重连间隔在下一次等待时生效；中继和代理变更仅对新连接生效。")
 	})
 }

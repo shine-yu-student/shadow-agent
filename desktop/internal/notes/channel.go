@@ -77,6 +77,96 @@ func awaitRetry(ctx context.Context, reason error, until time.Time) error {
 	return reason
 }
 
+// The ordinary idle-listen loop may reconnect using the same already-approved
+// device grant. A fixed outage deadline bounds background retries; it is reset
+// only after a healthy listen. A user can still use the manual Retry button.
+// Receipt retries after a possibly performed action retain the separate
+// manual-only awaitRetry path and their original signature deadline.
+const idleRetryInterval = 60 * time.Second
+
+type retryDelayKey struct{}
+
+// The device's local configuration is evaluated at each new waiting period.
+func WithIdleRetryDelay(ctx context.Context, delay func() time.Duration) context.Context {
+	return context.WithValue(ctx, retryDelayKey{}, delay)
+}
+func idleRetryDelay(ctx context.Context) time.Duration {
+	fn, _ := ctx.Value(retryDelayKey{}).(func() time.Duration)
+	if fn != nil {
+		d := fn()
+		if d >= 5*time.Second && d <= 300*time.Second {
+			return d
+		}
+	}
+	return idleRetryInterval
+}
+
+// Only a positive, bounded lease acknowledgement from the original relay
+// changes the local recovery deadline. Older relays omit this field.
+func renewedExpiry(now time.Time, ms int64) time.Time {
+	t := time.UnixMilli(ms)
+	if ms <= 0 || !t.After(now) || t.After(now.Add(24*time.Hour+10*time.Second)) {
+		return time.Time{}
+	}
+	return t
+}
+func reconnectDeadline(now, confirmed time.Time, fallback time.Duration) time.Time {
+	if confirmed.After(now) {
+		return confirmed
+	}
+	return now.Add(fallback)
+}
+
+type idleRetryKey struct{}
+
+// IdleRetryDeadline distinguishes harmless idle resubscriptions from a pending
+// receipt. The callback context's earlier deadline is only the next auto-retry
+// tick, not expiration of the grant.
+func IdleRetryDeadline(ctx context.Context) (time.Time, bool) {
+	until, ok := ctx.Value(idleRetryKey{}).(time.Time)
+	return until, ok
+}
+
+func awaitIdleRetry(ctx context.Context, reason error, until time.Time, interval time.Duration) error {
+	if !errors.Is(reason, errListen) {
+		return reason
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if !time.Now().Before(until) {
+		return errExpired
+	}
+	wake := time.Now().Add(interval)
+	if !wake.Before(until) {
+		// When a configured interval is longer than the remaining grant,
+		// make one final attempt before expiration rather than waiting it out.
+		wake = until
+		if last := until.Add(-5 * time.Second); last.After(time.Now()) {
+			wake = last
+		}
+	}
+	wait, cancel := context.WithDeadline(ctx, wake)
+	defer cancel()
+	wait = context.WithValue(wait, idleRetryKey{}, until)
+	fn, _ := ctx.Value(retryKey{}).(RetryPrompt)
+	if fn == nil {
+		<-wait.Done()
+	} else if wait.Err() == nil && fn(wait, reason.Error()) && wait.Err() == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if !time.Now().Before(until) {
+		return errExpired
+	}
+	if wait.Err() == context.DeadlineExceeded {
+		return nil // the next idle retry tick; does NOT renew or reopen authorization
+	}
+	return reason // explicit refusal by the callback
+}
+
 var errResponse = errors.New("服务响应格式不正确")
 
 func (c channel) request(ctx context.Context, secret string, payload map[string]any) (envelope, error) {
@@ -287,18 +377,58 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 		msg envelope
 		err error
 	}
-	listen := func(seq int, reconnecting bool) <-chan pending {
+	// Older Vercel relays have a five-minute rolling lease. The Cloudflare
+	// relay can renew it within its configured bound; older relays do not
+	// report renewal deadlines. A definite 401/403/410 still wins.
+	reconnectGrace := 5 * time.Minute
+	if socket != nil {
+		reconnectGrace = 30 * time.Minute
+	}
+	var confirmedExpiry time.Time
+	listen := func(seq int) <-chan pending {
 		next := make(chan pending, 1)
 		go func() {
 			failures := 0
+			reconnecting := false
+			var retryUntil time.Time
 			for {
-				m, e := c.request(ctx, first.Device, map[string]any{"op": "listen", "ticket": first.Ticket, "seq": seq})
-				if e == nil && reconnecting {
-					emit(Event{Stage: "resumed"})
-					reconnecting = false
+				if !retryUntil.IsZero() && !time.Now().Before(retryUntil) {
+					next <- pending{err: errExpired}
+					return
 				}
-				// Only repeat an unanswered, read-only poll within the existing grant.
-				if errors.Is(e, errListen) && failures < 3 {
+				m, e := c.request(ctx, first.Device, map[string]any{"op": "listen", "ticket": first.Ticket, "seq": seq})
+				if e == nil {
+					if socket != nil {
+						if expiry := renewedExpiry(time.Now(), m.Expires); !expiry.IsZero() {
+							confirmedExpiry = expiry
+						}
+					}
+					if reconnecting {
+						emit(Event{Stage: "resumed"})
+						reconnecting = false
+					}
+					failures = 0
+					retryUntil = time.Time{}
+					if m.Status == "waiting" {
+						continue
+					}
+					next <- pending{m, e}
+					return
+				}
+				if !errors.Is(e, errListen) {
+					next <- pending{m, e}
+					return
+				}
+				if retryUntil.IsZero() {
+					retryUntil = reconnectDeadline(time.Now(), confirmedExpiry, reconnectGrace)
+				}
+				if !time.Now().Before(retryUntil) {
+					next <- pending{err: errExpired}
+					return
+				}
+				// Retry only an unanswered read-only idle listen; no task or
+				// receipt is issued here. Do not turn 401/403/410 into retries.
+				if failures < 3 {
 					failures++
 					select {
 					case <-ctx.Done():
@@ -307,16 +437,18 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 						continue
 					}
 				}
-				failures = 0
-				if e != nil || m.Status != "waiting" {
-					next <- pending{m, e}
+				if e = awaitIdleRetry(ctx, e, retryUntil, idleRetryDelay(ctx)); e != nil {
+					next <- pending{err: e}
 					return
 				}
+				// After a manual or timed retry, wait the configured interval between further
+				// unsuccessful attempts instead of repeatedly hammering the relay.
+				reconnecting = true
 			}
 		}()
 		return next
 	}
-	next := listen(0, false)
+	next := listen(0)
 	completed := 0
 	for {
 		var p pending
@@ -324,13 +456,6 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 		case p = <-next:
 		case <-ctx.Done():
 			return ctx.Err()
-		}
-		if errors.Is(p.err, errListen) {
-			if err := awaitRetry(ctx, p.err, time.Now().Add(5*time.Minute)); err != nil {
-				return err
-			}
-			next = listen(count, true)
-			continue
 		}
 		if p.err != nil {
 			return p.err
@@ -430,7 +555,7 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 			return errResponse
 		}
 		count++
-		next = listen(count, false)
+		next = listen(count)
 		if !result.More {
 			emit(Event{Stage: "sent", Count: completed})
 		}

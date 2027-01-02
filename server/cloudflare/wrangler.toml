@@ -4,6 +4,10 @@ compatibility_date = "2026-04-07"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
+# Rolling device lease in minutes; valid range 5–1440. Initial pairing stays 5 min.
+[vars]
+SHADOW_LEASE_MINUTES = "360"
+
 [observability]
 enabled = true
 
