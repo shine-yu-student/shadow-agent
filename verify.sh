@@ -15,6 +15,8 @@ node --test tests/*.test.mjs
 python3 tests/test_work.py
 python3 tests/test_text.py
 python3 tests/test_pair.py
+python3 tests/test_sender_compat.py
+python3 tests/test_cf_transport.py
 python3 tests/test_chain.py
 python3 tests/test_instances.py
 (cd desktop && bash test-integration.sh)

@@ -40,7 +40,7 @@ type Revision struct {
 	Forget bool
 }
 type State struct {
-	Live, Diagnostic                                 bool
+	Live, Diagnostic, Ready, CanRetry                bool
 	Fingerprint, Status, Folder, Log, Failure, Relay string
 	Count                                            int
 	Prompt                                           *Review
@@ -62,6 +62,7 @@ type session struct {
 	work        string
 	decision    chan bool
 	liveFolders *notes.LiveFolders
+	retry       chan struct{}
 }
 type startFunc func(context.Context, string, notes.Invite, *os.Root, *notes.Snapshot, func(notes.Event), ...*notes.Media) error
 type Hub struct {
@@ -129,8 +130,7 @@ func (h *Hub) View(active string, r *View) error {
 	return nil
 }
 
-// Folder-level permissions may change locally while an Agent is working; the
-// session-wide capabilities remain immutable; root selectors never move.
+// Compare the session switches separately from each directory grant.
 func sessionPolicy(v Permissions) Permissions {
 	v.Folders = nil
 	v.External = false
@@ -176,8 +176,10 @@ func (h *Hub) Save(req Revision, out *Settings) error {
 		return e
 	}
 	type change struct {
-		l      *notes.LiveFolders
-		grants []notes.FolderGrant
+		l       *notes.LiveFolders
+		grants  []notes.FolderGrant
+		policy  notes.LivePolicy
+		session *session
 	}
 	var changes []change
 	h.mu.Lock()
@@ -195,10 +197,11 @@ func (h *Hub) Save(req Revision, out *Settings) error {
 		}
 		p, a := h.cfg.find(id)
 		q, b := c.find(id)
-		if b == nil || !reflect.DeepEqual(sessionPolicy(a.Policy), sessionPolicy(b.Policy)) {
+		if b == nil || a == nil {
 			h.mu.Unlock()
-			return errors.New("连接中不能移除 Agent 或修改会话级权限；目录可以热调整")
+			return errors.New("连接中不能移除 Agent")
 		}
+		changed := !reflect.DeepEqual(sessionPolicy(a.Policy), sessionPolicy(b.Policy))
 		if s.state.Diagnostic && (len(q.Folders) == 0 || len(p.Folders) == 0 || p.Folders[0] != q.Folders[0] || b.Policy.Folders[q.Folders[0].Path].Exclude || b.Policy.Folders[q.Folders[0].Path].MediaOnly) {
 			h.mu.Unlock()
 			return errors.New("请先结束正在运行的旧版诊断，再调整它的主目录")
@@ -209,7 +212,7 @@ func (h *Hub) Save(req Revision, out *Settings) error {
 				return e
 			}
 		}
-		if !s.state.Diagnostic && !reflect.DeepEqual(grants(p, a.Policy), grants(q, b.Policy)) {
+		if !s.state.Diagnostic && (changed || !reflect.DeepEqual(grants(p, a.Policy), grants(q, b.Policy))) {
 			next := grants(q, b.Policy)
 			var granted []FolderSpec
 			for _, g := range next {
@@ -219,7 +222,12 @@ func (h *Hub) Save(req Revision, out *Settings) error {
 				h.mu.Unlock()
 				return e
 			}
-			changes = append(changes, change{s.liveFolders, next})
+			v := b.Policy
+			policy := notes.LivePolicy{Project: v.Project, Build: v.Build, Programs: v.Programs, Media: v.Media}
+			if v.Admin {
+				policy.AdminContext = h.adminContext(context.Background(), s)
+			}
+			changes = append(changes, change{s.liveFolders, next, policy, s})
 		}
 	}
 	if req.Key != "" && (c.Preferences.Relay == "" || !c.Preferences.Remember || req.Forget || !probe.ValidKey(req.Key)) {
@@ -237,7 +245,7 @@ func (h *Hub) Save(req Revision, out *Settings) error {
 		if x.l == nil {
 			return errors.New("连接尚未就绪")
 		}
-		plan, e := x.l.Prepare(x.grants)
+		plan, e := x.l.PrepareAccess(x.grants, x.policy)
 		if e != nil {
 			return e
 		}
@@ -271,6 +279,13 @@ func (h *Hub) Save(req Revision, out *Settings) error {
 	// of them can begin until its plan is committed. Unchanged roots retain ids.
 	for _, p := range plans {
 		p.Commit()
+	}
+	if len(changes) > 0 {
+		h.mu.Lock()
+		for _, x := range changes {
+			x.session.log("权限已更新 · 请重新查询目录和权限")
+		}
+		h.mu.Unlock()
 	}
 	return nil
 }
@@ -359,6 +374,9 @@ func (h *Hub) Start(r StartRequest, out *State) error {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		s.state.Live = false
+		s.state.Ready = false
+		s.state.CanRetry = false
+		s.retry = nil
 		s.state.Prompt = nil
 		s.state.Status = "已断开"
 		s.work = ""
@@ -410,12 +428,51 @@ func (h *Hub) Decide(d Decision, ok *bool) error {
 	*ok = true
 	return nil
 }
+
+// Retry is a local IPC action. A pending session retains its existing
+// ticket and sequence in memory. A deliberate stop always wins.
+func (h *Hub) Retry(id string, _ *int) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	s := h.sessions[id]
+	if h.closing || s == nil || !s.state.Live || !s.state.CanRetry || s.retry == nil {
+		return errors.New("该连接当前不可重试")
+	}
+	s.state.CanRetry = false
+	s.state.Status = "正在重连"
+	s.retry <- struct{}{}
+	return nil
+}
+func (h *Hub) waitRetry(ctx context.Context, s *session, message string) bool {
+	h.mu.Lock()
+	if h.closing || ctx.Err() != nil || !s.state.Live || s.state.Status == "正在断开" {
+		h.mu.Unlock()
+		return false
+	}
+	ch := make(chan struct{}, 1)
+	s.retry = ch
+	s.state.CanRetry = true
+	s.state.Status = "等待重连"
+	if deadline, ok := ctx.Deadline(); ok {
+		message += " · 请在 " + deadline.Local().Format("15:04:05") + " 前尝试重连"
+	}
+	s.log(message)
+	h.mu.Unlock()
+	defer func() { h.mu.Lock(); s.retry = nil; s.state.CanRetry = false; h.mu.Unlock() }()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-ch:
+		return ctx.Err() == nil
+	}
+}
 func (h *Hub) Stop(id string, _ *int) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for key, s := range h.sessions {
 		if s.state.Live && (id == key || id == "*") {
 			s.state.Status = "正在断开"
+			s.state.CanRetry = false
 			s.cancel()
 		}
 	}
@@ -474,6 +531,7 @@ func (h *Hub) run(ctx context.Context, s *session, folders []FolderSpec, v Permi
 	}
 	ctx = notes.WithFolders(ctx, roots[1:])
 	ctx = notes.WithLiveFolders(ctx, s.liveFolders)
+	ctx = notes.WithRetry(ctx, func(wait context.Context, reason string) bool { return h.waitRetry(wait, s, reason) })
 	ctx = notes.WithReceivers(ctx, receive...)
 	if v.External {
 		ctx = notes.WithExternal(ctx)
@@ -485,12 +543,7 @@ func (h *Hub) run(ctx context.Context, s *session, folders []FolderSpec, v Permi
 		ctx = notes.WithProjectPrograms(ctx)
 	}
 	if v.Admin {
-		ctx = notes.WithAdminRequests(ctx, func(c context.Context, id string, op notes.AdminAction) bool {
-			return h.review(c, s, Review{id, op.Title, op.Effect, "/usr/bin/pkexec --disable-internal-agent\n" + op.Command(), nil})
-		}, func(m string) { h.mu.Lock(); defer h.mu.Unlock(); s.log(m) })
-		ctx = notes.WithProposals(ctx, func(c context.Context, id string, d notes.Proposal) bool {
-			return h.review(c, s, Review{id, "核对命令草稿", "导入后请在本机检查参数。", d.Preview, &d})
-		})
+		ctx = h.adminContext(ctx, s)
 	}
 	var input *notes.Snapshot
 	if v.Project {
@@ -518,7 +571,13 @@ func (h *Hub) run(ctx context.Context, s *session, folders []FolderSpec, v Permi
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		switch ev.Stage {
+		case "resumed":
+			if ctx.Err() == nil {
+				s.state.Status = "已连接"
+				s.log("原会话已恢复")
+			}
 		case "ready":
+			s.state.Ready = true
 			ready()
 			s.state.Status = "已连接"
 			s.state.Folder = ev.Folder
@@ -529,4 +588,15 @@ func (h *Hub) run(ctx context.Context, s *session, folders []FolderSpec, v Permi
 			s.log(ev.Message)
 		}
 	}, media...)
+}
+
+func (h *Hub) adminContext(ctx context.Context, s *session) context.Context {
+	ctx = notes.WithAdminRequests(ctx, func(c context.Context, id string, op notes.AdminAction) bool {
+		return h.review(c, s, Review{id, op.Title, op.Effect, "/usr/bin/pkexec --disable-internal-agent\n" + op.Command(), nil})
+	}, func(m string) { h.mu.Lock(); defer h.mu.Unlock(); s.log(m) })
+	ctx = notes.WithProposals(ctx, func(c context.Context, id string, d notes.Proposal) bool {
+		return h.review(c, s, Review{id, "核对命令草稿", "导入后请在本机检查参数。", d.Preview, &d})
+	})
+
+	return ctx
 }

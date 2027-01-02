@@ -50,6 +50,9 @@ func (s *relaySocket) connect(ctx context.Context, token string) error {
 	c, resp, e := websocket.Dial(ctx, url, &websocket.DialOptions{HTTPClient: s.http, HTTPHeader: h, CompressionMode: websocket.CompressionDisabled})
 	if e != nil {
 		if resp != nil {
+			if resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 410 {
+				return errExpired
+			}
 			return fmt.Errorf("WebSocket 建立失败 · HTTP %d", resp.StatusCode)
 		}
 		return errors.New("WebSocket 中继连接失败")
@@ -92,6 +95,12 @@ func (s *relaySocket) request(ctx context.Context, token string, payload map[str
 	}
 	if s.conn == nil {
 		if e := s.connect(ctx, token); e != nil {
+			if errors.Is(e, errExpired) {
+				return envelope{}, e
+			}
+			if payload["op"] == "reply" {
+				return envelope{}, errReply
+			}
 			if listen {
 				return envelope{}, errListen
 			}
@@ -111,6 +120,9 @@ func (s *relaySocket) request(ctx context.Context, token string, payload map[str
 		if listen {
 			return envelope{}, errListen
 		}
+		if payload["op"] == "reply" {
+			return envelope{}, errReply
+		}
 		return envelope{}, errors.New("WebSocket 发送未确认，已停止")
 	}
 	dur := 30 * time.Second
@@ -129,12 +141,18 @@ func (s *relaySocket) request(ctx context.Context, token string, payload map[str
 				return envelope{V: 12, Status: "waiting"}, nil
 			}
 			s.reset()
+			if payload["op"] == "reply" {
+				return envelope{}, errReply
+			}
 			return envelope{}, errors.New("WebSocket 回执超时，结果未确认")
 		case m, ok := <-s.in:
 			if !ok {
 				s.reset()
 				if listen {
 					return envelope{}, errListen
+				}
+				if payload["op"] == "reply" {
+					return envelope{}, errReply
 				}
 				return envelope{}, errors.New("WebSocket 已断开，结果未确认")
 			}
@@ -155,9 +173,17 @@ func (s *relaySocket) request(ctx context.Context, token string, payload map[str
 				}
 			}
 			if m.Status >= 300 {
-				if listen && (m.Status == 502 || m.Status == 503 || m.Status == 504) {
+				if m.Status == 410 {
+					return envelope{}, errExpired
+				}
+				if m.Status == 502 || m.Status == 503 || m.Status == 504 {
 					s.reset()
-					return envelope{}, errListen
+					if listen {
+						return envelope{}, errListen
+					}
+					if payload["op"] == "reply" {
+						return envelope{}, errReply
+					}
 				}
 				return envelope{}, fmt.Errorf("WebSocket 中继返回 HTTP %d", m.Status)
 			}

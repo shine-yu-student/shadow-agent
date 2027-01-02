@@ -4,7 +4,7 @@
 
 从当前包中解析 scripts/text_tools.py、scripts/instances.py 和 scripts/requirements.txt。若使用 shadow-agent 源码目录中的副本，从 skill/scripts/ 读取。旧版项目的 work/ 只提供基础发送器和依赖清单。若仅有云端资源，将本次需要的脚本和依赖清单按原名放入同一个新建私有临时目录。不要下载其他版本冒充。不需要旧的 WORK_KEY_FILE。不要在技能目录里放私钥或安装依赖。
 
-在具备 Python 3.11+、cryptography 40+ 和 httpx 0.27 至 1.0 之前版本的环境，直接使用系统 Python。确实缺少依赖时在允许安装依赖的环境运行以下命令，之后以新环境中的 python 替代 python3。
+在具备 Python 3.11+、cryptography 40+ 和 httpx 0.27 至 1.0 之前版本的环境（WebSocket 还需 websockets 15 或 16），直接使用系统 Python。确实缺少依赖时在允许安装依赖的环境运行以下命令，之后以新环境中的 python 替代 python3。
 
 ```sh
 V="$(mktemp -d)"
@@ -17,7 +17,7 @@ python3 -m venv "$V"
 
 配对命令完全离线。新配对用 `--relay "$RELAY"`，或用发送端环境变量 `SHADOW_RELAY_URL`。前者优先。只用用户指定的 HTTPS 根地址，不带端口、账号、路径、查询或片段。没有配置时 `doctor` 仍可做离线自检并返回 `relay=null`，此时需先获取用户的公开地址再配对。
 
-新部署使用 server/ 和 Private Blob，用户在 Vercel Production 及本机设置同一 PROBE_KEY。常规 SA1 配对不需要 WORK_PUBLIC_KEY。中继侧省略 SHADOW_RELAY_URL 时支持单层 *.vercel.app，设置后仅接受配置的地址。自定义域名需要在中继侧也设置此变量并重新部署。在 GTK 设置里保存相同地址。更改地址只影响新连接。现有连接按原地址继续。旧版 0.19.0 中继仍支持原地址的 SA1 配对。
+Vercel 部署使用 server/ 和 Private Blob，用户在 Vercel Production 及本机设置同一 PROBE_KEY。常规 SA1 配对不需要 WORK_PUBLIC_KEY。中继侧省略 SHADOW_RELAY_URL 时支持单层 *.vercel.app，设置后仅接受配置的地址。自定义域名需要在中继侧也设置此变量并重新部署。在 GTK 设置里保存相同地址。更改地址只影响新连接。现有连接按原地址继续。旧版 0.19.0 中继仍支持原地址的 SA1 配对。
 
 若任务要求核对服务，检查所选中继的 /health.json，0.21.0 应返回 pairedReady=true、textTools=3、pairing=1。旧版无 pairedReady。此检查不代表设备在线。若需共享文档，先在 GTK「文件」页选择「共享副本」，再授权。
 
@@ -41,7 +41,8 @@ python3 -m venv "$V"
 | 外部目录不支持隐藏或敏感路径 | 只选择任务所需且受支持的普通目录。安装启动器用项目中的本机安装脚本，无需添加隐藏的应用目录。 |
 | 重开窗口后显示未连接 | 确认选中了正确项目和 Agent。检查后台是否曾退出，勿覆盖仍在线的其他实例。 |
 | 401、403 | 停止。检查版本和本机授权。不得索要或尝试其他凭据。 |
-| 404 | 确认生产服务为 0.21.0 或兼容的 0.19.0 并支持 /api/text/v3。 |
+| 404 | 确认生产地址正确且支持 /api/text/v3。 |
+| 等待重连 | 网络中断时，若桌面显示「等待重连」，保留该实例的私有状态和指纹，提示用户选中该 Agent 并点「尝试重连」。恢复后用同一状态验签并重新查询 scope。回执未确认时先读回核对，禁止重放写入或重新启动任务。主动断开、授权过期或校验失败不能用重连恢复。 |
 | 409、冲突或断线 | 串行操作，先读回最新版本。无法核实时报告结果未确认。 |
 | 410、已撤销或会话过期 | 停止并清理本次状态。用户仍需连接时由用户重新授权。 |
 | 503、504、超时 | 写入可能已经完成。发送器只会对读取超时重试同一条签名消息，不要自行重复写入。 |
@@ -68,4 +69,4 @@ python3 -m venv "$V"
 
 ## 可选 Cloudflare Workers / Pages
 
-若用户已部署 Cloudflare 中继，使用他明确提供的 HTTPS 根地址。/health.json 须显示 pairedReady=true、ws=true、textTools=3。桌面端使用 WSS 长连接；在线发送端默认自动协商，SHADOW_TRANSPORT=http 可使用同一中继的兼容 HTTPS。若 WebSocket 发送后回执不明，不得改走 HTTP 重放写入。Pages 入口需绑定已部署的 Durable Object Worker；PROBE_KEY 仅由用户保存在 Worker 和本机。与 Vercel 的配对状态不能混用。
+若用户已部署 Cloudflare 中继，使用他明确提供的 HTTPS 根地址。/health.json 须显示 pairedReady=true、ws=true、textTools=3。桌面端使用 WSS 长连接；在线发送端默认自动协商，SHADOW_TRANSPORT=http 可使用同一中继的兼容 HTTPS。若 WebSocket 发送后回执不明，不得改走 HTTP 重放写入。Pages 入口需绑定已部署的 Durable Object Worker；PROBE_KEY 仅由用户保存在 Worker 和本机。与 Vercel 的配对状态不能混用。自动协商遇到非对象 JSON、损坏的响应或缺少有效 WebSocket 声明时，继续使用同一地址的 HTTPS。强制验证 WSS 时使用 SHADOW_TRANSPORT=websocket。Worker 的 PROBE_KEY 不应写入 Pages、项目源码或聊天。Worker 和 Pages Production 的 SHADOW_RELAY_URL 必须匹配用户选定的正式根地址；Pages 变量在部署前设定，同名变量与 Secret 不能并存。若遇到 409 或中途断开，按上方规则核对未确认文件，不自动重放写入。

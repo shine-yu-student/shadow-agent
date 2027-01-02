@@ -49,6 +49,34 @@ type Event struct {
 }
 
 var errListen = errors.New("等待任务时与中继失去连接")
+var errReply = errors.New("与中继失去连接，回执未确认")
+var errExpired = errors.New("会话已到期，请重新配对")
+
+type retryKey struct{}
+type RetryPrompt func(context.Context, string) bool
+
+func WithRetry(ctx context.Context, prompt RetryPrompt) context.Context {
+	return context.WithValue(ctx, retryKey{}, prompt)
+}
+func awaitRetry(ctx context.Context, reason error, until time.Time) error {
+	fn, _ := ctx.Value(retryKey{}).(RetryPrompt)
+	if fn == nil {
+		return reason
+	}
+	wait, cancel := context.WithDeadline(ctx, until)
+	defer cancel()
+	if wait.Err() == nil && fn(wait, reason.Error()) && wait.Err() == nil {
+		return nil
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if wait.Err() != nil {
+		return errExpired
+	}
+	return reason
+}
+
 var errResponse = errors.New("服务响应格式不正确")
 
 func (c channel) request(ctx context.Context, secret string, payload map[string]any) (envelope, error) {
@@ -86,11 +114,19 @@ func (c channel) request(ctx context.Context, secret string, payload map[string]
 		if payload["op"] == "listen" {
 			return r, errListen
 		}
+		if payload["op"] == "reply" {
+			return r, errReply
+		}
 		return r, errors.New("工具服务连接中断，已停止本机会话")
 	}
 	defer resp.Body.Close()
-	if payload["op"] == "listen" && (resp.StatusCode == 502 || resp.StatusCode == 503 || resp.StatusCode == 504) {
-		return r, errListen
+	if resp.StatusCode == 502 || resp.StatusCode == 503 || resp.StatusCode == 504 {
+		if payload["op"] == "listen" {
+			return r, errListen
+		}
+		if payload["op"] == "reply" {
+			return r, errReply
+		}
 	}
 	switch resp.StatusCode {
 	case 401:
@@ -112,6 +148,12 @@ func (c channel) request(ctx context.Context, secret string, payload map[string]
 		return r, errResponse
 	}
 	raw, e := io.ReadAll(io.LimitReader(resp.Body, maxWire+1))
+	if e != nil && payload["op"] == "listen" {
+		return r, errListen
+	}
+	if e != nil && payload["op"] == "reply" {
+		return r, errReply
+	}
 	if e != nil || len(raw) > maxWire {
 		return r, errResponse
 	}
@@ -245,12 +287,16 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 		msg envelope
 		err error
 	}
-	listen := func(seq int) <-chan pending {
+	listen := func(seq int, reconnecting bool) <-chan pending {
 		next := make(chan pending, 1)
 		go func() {
 			failures := 0
 			for {
 				m, e := c.request(ctx, first.Device, map[string]any{"op": "listen", "ticket": first.Ticket, "seq": seq})
+				if e == nil && reconnecting {
+					emit(Event{Stage: "resumed"})
+					reconnecting = false
+				}
 				// Only repeat an unanswered, read-only poll within the existing grant.
 				if errors.Is(e, errListen) && failures < 3 {
 					failures++
@@ -270,7 +316,7 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 		}()
 		return next
 	}
-	next := listen(0)
+	next := listen(0, false)
 	completed := 0
 	for {
 		var p pending
@@ -278,6 +324,13 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 		case p = <-next:
 		case <-ctx.Done():
 			return ctx.Err()
+		}
+		if errors.Is(p.err, errListen) {
+			if err := awaitRetry(ctx, p.err, time.Now().Add(5*time.Minute)); err != nil {
+				return err
+			}
+			next = listen(count, true)
+			continue
 		}
 		if p.err != nil {
 			return p.err
@@ -339,8 +392,34 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 		sig := hex.EncodeToString(ed25519.Sign(key, answerBytes(c.host, j, result)))
 		body := map[string]any{"op": "reply", "ticket": first.Ticket, "seq": count, "nonce": j.Nonce,
 			"proof": j.Proof, "result": result, "signature": sig}
+		var generation uint64
+		if live != nil {
+			generation = live.generation
+		}
 		delivered, e := c.request(ctx, first.Device, body)
 		release()
+		// Only the identical signed receipt is eligible for retransmission.
+		// Never call Perform again, or hold a grant lock while waiting for the user.
+		retryUntil := time.Unix(j.At+75, 0)
+		for errors.Is(e, errReply) && ctx.Err() == nil {
+			if e = awaitRetry(ctx, e, retryUntil); e != nil {
+				break
+			}
+			if live != nil {
+				live.mu.Lock()
+				if live.generation != generation {
+					live.mu.Unlock()
+					return errors.New("权限已变化，未重发旧回执。请核对本机结果并重新配对")
+				}
+			}
+			delivered, e = c.request(ctx, first.Device, body)
+			if live != nil {
+				live.mu.Unlock()
+			}
+			if e == nil && delivered.Status == "delivered" {
+				emit(Event{Stage: "resumed"})
+			}
+		}
 		if e != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -351,7 +430,7 @@ func (c channel) session(parent context.Context, secret string, until int64, roo
 			return errResponse
 		}
 		count++
-		next = listen(count)
+		next = listen(count, false)
 		if !result.More {
 			emit(Event{Stage: "sent", Count: completed})
 		}

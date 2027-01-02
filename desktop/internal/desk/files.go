@@ -19,7 +19,7 @@ import (
 )
 
 const Limit = 1 << 20
-const Version = "Shadow Agent 0.21.0"
+const Version = "Shadow Agent 0.22.0"
 
 var ErrPreview = errors.New("文件较大，请使用共享副本")
 var ErrConflict = errors.New("磁盘文件已变更。请先把草稿另存，再重新读取")

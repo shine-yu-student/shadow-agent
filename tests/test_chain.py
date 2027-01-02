@@ -56,7 +56,7 @@ def main():
         peer.client=httpx.Client(trust_env=False,timeout=30,event_hooks={"request":[redirect]})
         assert peer.discover()["frames_completed"]==0
         if os.getenv("SHADOW_PROJECT_TEST")=="1":
-            assert peer.run("version")["output"].strip()=="Shadow Agent 0.21.0"
+            assert peer.run("version")["output"].strip()=="Shadow Agent 0.22.0"
             scope=api.json.loads(peer.run("scope")["output"])
             assert scope["project"] and scope["build"]
             if os.getenv("SHADOW_MULTI_TEST")=="1":
@@ -172,13 +172,13 @@ def main():
                 assert job["state"]=="passed" and job["exit"]==0, job
                 print(job)
             assert "Ran 1 test" in job["output"]
-            assert peer.run("version")["output"].strip()=="Shadow Agent 0.21.0"
+            assert peer.run("version")["output"].strip()=="Shadow Agent 0.22.0"
         else:
             demo=peer.demo()
             assert demo["verified"] and demo["frames_completed"]==5
             assert peer.read_file("input.txt")["output"]=="两行\nabc\n"
             assert peer.run("sort","input.txt")["output"]=="abc\n两行\n"
-            assert peer.run("version")["output"].strip()=="Shadow Agent 0.21.0"
+            assert peer.run("version")["output"].strip()=="Shadow Agent 0.22.0"
             assert peer.write_file("draft.txt","revision 2",demo["steps"][0]["rev"])["code"]=="ok"
             assert peer.list_files()["output"]=="input.txt\ndraft.txt\nresult.txt"
             # Probe UTF-8 boundaries, exact multiples, bytes requiring JSON escaping,

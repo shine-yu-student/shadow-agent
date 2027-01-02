@@ -57,19 +57,20 @@ def inspect_instance(mode, selection):
             if mode == "status":
                 return dict(base, status="open", **lease)
             version = signed_text(client, "version").strip()
-            match = re.fullmatch(r"Shadow Agent 0\.(1[2-9]|2[01])\.0", version)
-            if not match:
+            release = sender.device_version(version)
+            if release is None:
                 return dict(base, status="unsupported_version")
-            minor = int(match[1])
             # Old single-root versions have no per-root array. Leave their
             # signed scope intact, without guessing missing grants.
             scope = None
-            if minor >= 13:
+            if release >= (0, 13, 0):
                 scope = json.loads(signed_text(client, "scope"))
                 sender.require(isinstance(scope, dict) and bool(scope))
-                if minor >= 15:
+                if release >= (0, 15, 0):
                     roots = scope.get("roots")
-                    sender.require(isinstance(roots, list) and bool(roots))
+                    # Revoking the last folder leaves a signed session with no file grants.
+                    hot = scope.get("hot_folders", False)
+                    sender.require(type(hot) is bool and isinstance(roots, list) and (hot or bool(roots)))
                     seen = set()
                     for root in roots:
                         sender.require(isinstance(root, dict))

@@ -351,3 +351,38 @@ func TestHotPrimaryPreservesOtherAgentRestrictions(t *testing.T) {
 		t.Fatal("revocation or session policy lost")
 	}
 }
+
+func TestRetryOnlyRequestedSession(t *testing.T) {
+	h := localHub(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s := &session{state: State{Live: true, Ready: true, Status: "已连接"}, cancel: cancel}
+	h.sessions["demo"] = s
+	ui := testWindow(t, h)
+	for _, stop := range []bool{false, true} {
+		done := make(chan bool, 1)
+		go func() { done <- h.waitRetry(ctx, s, "relay down") }()
+		if !waitState(t, ui, "demo", "等待重连").States["demo"].CanRetry {
+			t.Fatal("retry hidden")
+		}
+		if h.Retry("other", new(int)) == nil {
+			t.Fatal("cross-session retry")
+		}
+		if stop {
+			h.Stop("demo", new(int))
+		} else if err := ui.Call("Hub.Retry", "demo", new(int)); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case ok := <-done:
+			if ok == stop {
+				t.Fatal("incorrect outcome")
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("retry wait stuck")
+		}
+		if h.Retry("demo", new(int)) == nil {
+			t.Fatal("retry replay")
+		}
+	}
+}

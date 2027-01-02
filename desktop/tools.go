@@ -16,17 +16,19 @@ func (a *app) toolsControls() {
 	sensitive(a.get("authorize"), flag(can && primaryAllowed && (!project || a.cmdStop == nil)))
 	sensitive(a.get("pickMedia"), flag(can))
 	sensitive(a.get("clearMedia"), flag(can && len(a.media) > 0))
-	sensitive(a.get("projectMode"), flag(can))
-	sensitive(a.get("folderMedia"), flag(can))
+	editable := can || (active && a.canEditRoots() && a.view.States[a.cfg.Active].Ready)
+	sensitive(a.get("projectMode"), flag(editable))
+	sensitive(a.get("folderMedia"), flag(editable))
 	live := checkActive(a.get("projectPrograms")) != 0
-	sensitive(a.get("projectPrograms"), flag(can && runtime.GOOS == "linux"))
-	sensitive(a.get("allowAdmin"), flag(can && runtime.GOOS == "linux" && !live))
+	sensitive(a.get("projectPrograms"), flag(editable && runtime.GOOS == "linux"))
+	sensitive(a.get("allowAdmin"), flag(editable && runtime.GOOS == "linux" && !live))
 	sensitive(a.get("externalMode"), flag(a.canEditRoots() && a.root != nil && a.externalCount() > 0))
-	sensitive(a.get("buildMode"), flag(can && project))
+	sensitive(a.get("buildMode"), flag(editable && project))
 	sensitive(a.get("snapshot"), flag(can && a.doc.Exists && !project))
 	sensitive(a.get("pairCode"), flag(!active && a.netStop == nil))
 	sensitive(a.get("toolsKey"), flag(!active && a.netStop == nil))
 	visible(a.get("authorize"), flag(!active))
+	visible(a.get("retryTools"), flag(active && a.view.States[a.cfg.Active].CanRetry))
 	for _, id := range []string{"endTools", "haltTools"} {
 		visible(a.get(id), flag(active))
 	}
@@ -58,7 +60,7 @@ func (a *app) resetTools() {
 func (a *app) wireTools() {
 	a.wireAdmin()
 	on(a.get("projectPrograms"), "toggled", func() {
-		if a.toolStop != nil {
+		if a.suppress {
 			return
 		}
 		if checkActive(a.get("projectPrograms")) != 0 {
@@ -86,7 +88,7 @@ func (a *app) wireTools() {
 		}
 	})
 	on(a.get("projectMode"), "toggled", func() {
-		if a.toolStop != nil {
+		if a.suppress {
 			return
 		}
 		setCheck(a.get("buildMode"), 0)
@@ -127,6 +129,17 @@ func (a *app) wireTools() {
 	})
 	on(a.get("toolsKey"), "activate", a.openTools)
 	a.click("authorize", a.openTools)
+	a.click("retryTools", func() {
+		if !a.flush() {
+			return
+		}
+		var n int
+		if e := a.client.Call("Hub.Retry", a.cfg.Active, &n); e != nil {
+			a.failure(e)
+			return
+		}
+		a.poll()
+	})
 	a.click("clearSnap", a.clearSnapshot)
 	a.click("snapshot", func() {
 		if !a.doc.Exists || a.toolStop != nil || a.selecting || a.netStop != nil {

@@ -108,12 +108,7 @@ func (a *app) capture() {
 	} else {
 		p.updateFolders(roots)
 	}
-	if !a.view.States[u.ID].Live {
-		u.Policy = v
-	} else {
-		u.Policy.Folders = v.Folders
-		u.Policy.External = v.External
-	}
+	u.Policy = v
 }
 func (a *app) commit(c Config, key string, forget bool) error {
 	var s Settings
@@ -348,7 +343,7 @@ func (a *app) renderTree() {
 			if st.Live {
 				mark, cl = "●", "liveRow"
 			}
-			if st.Prompt != nil || st.Failure != "" {
+			if st.Prompt != nil || st.Failure != "" || st.CanRetry {
 				mark, cl = "!", "noticeRow"
 			}
 			appendRow("    "+mark+"   "+u.Name, u.ID, cl)
@@ -416,7 +411,11 @@ func (a *app) poll() {
 		} else {
 			a.toolStop = stop
 		}
-		addClass(a.get("chip"), "online")
+		if cur.CanRetry {
+			removeClass(a.get("chip"), "online")
+		} else {
+			addClass(a.get("chip"), "online")
+		}
 	} else {
 		removeClass(a.get("chip"), "online")
 	}

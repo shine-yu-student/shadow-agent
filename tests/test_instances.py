@@ -58,6 +58,7 @@ with ExitStack() as st:
         assert str(req.url)==host+'/api/text/v3'
         req.url=httpx.URL(targets[host]+'/api/text/v3')
     def local_init(self,key,relay):
+        self.transport,self.ws="http",None
         self.host=relay
         self.key,self.ticket,self.root=key,None,None
         self.client=httpx.Client(trust_env=False,timeout=30,event_hooks={'request':[lambda req:redirect(relay,req)]})
@@ -70,7 +71,7 @@ with ExitStack() as st:
     assert [x['label'] for x in got]==['code','media','pending'] and [x['verified'] for x in got]==[True,True,False]
     assert [len(x['scope']['roots']) for x in got[:2]]==[3,1]
     assert got[0]['scope']['roots'][1]['media_put'] and got[0]['scope']['roots'][2]['external']
-    assert all(row['version']=='Shadow Agent 0.21.0' for row in got[:2])
+    assert all(row['version']=='Shadow Agent 0.22.0' for row in got[:2])
     status=run(['status',*args[0],*args[1]])['instances']
     assert all(x['frames_completed']==2 for x in status)
     print('PASS 2 simultaneous signed sessions + 1 pending, different grants, version, status, scope, no path in output')

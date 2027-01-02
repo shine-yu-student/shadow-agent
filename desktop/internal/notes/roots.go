@@ -220,6 +220,7 @@ func (s *workset) scope() Outcome {
 	top["batch"] = true
 	if s.hot {
 		top["hot_folders"] = true
+		top["hot_permissions"] = true
 	}
 	top["admin_requests"] = s.admin != nil
 	top["admin_actions"] = s.admin.catalog()
@@ -314,12 +315,20 @@ type FolderGrant struct {
 	External, MediaOnly, Receive, Text bool
 }
 
+// LivePolicy is constructed by the desktop backend only. A remote request
+// cannot update it. AdminContext supplies local confirmation callbacks.
+type LivePolicy struct {
+	Project, Build, Programs, Media bool
+	AdminContext                    context.Context
+}
+
 type liveFoldersKey struct{}
 type LiveFolders struct {
-	mu    sync.Mutex
-	set   *workset
-	ctx   context.Context
-	input *Snapshot
+	mu         sync.Mutex
+	set        *workset
+	ctx        context.Context
+	policy     LivePolicy
+	generation uint64
 }
 
 func WithLiveFolders(ctx context.Context, live *LiveFolders) context.Context {
@@ -328,7 +337,14 @@ func WithLiveFolders(ctx context.Context, live *LiveFolders) context.Context {
 func (l *LiveFolders) bind(ctx context.Context, set *workset, input *Snapshot) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.ctx, l.set, l.input = ctx, set, input
+	l.ctx, l.set = ctx, set
+	l.policy.Project = input != nil && input.project
+	l.policy.Build = l.policy.Project && input.allowBuild
+	l.policy.Media, _ = ctx.Value(mediaFolderKey{}).(bool)
+	l.policy.Programs, _ = ctx.Value(processKey{}).(bool)
+	if set.admin != nil {
+		l.policy.AdminContext = ctx
+	}
 	set.hot = true
 }
 func (l *LiveFolders) unbind() {
@@ -369,6 +385,8 @@ type FolderPlan struct {
 	next, added []rootEntry
 	nextID      int
 	done        bool
+	policy      LivePolicy
+	admin       *adminSession
 }
 
 func (p *FolderPlan) Abort() {
@@ -376,6 +394,9 @@ func (p *FolderPlan) Abort() {
 		return
 	}
 	p.done = true
+	if p.live.set != nil && p.admin != p.live.set.admin {
+		p.admin.close()
+	}
 	for _, r := range p.added {
 		if r.textMode && r.owned {
 			r.w.Close()
@@ -414,12 +435,24 @@ func (p *FolderPlan) Commit() {
 	for _, r := range old {
 		r.close()
 	}
+	if s.admin != p.admin {
+		s.admin.close()
+		s.admin = p.admin
+	}
+	p.live.policy = p.policy
+	p.live.generation++
 	s.roots, s.nextID = p.next, p.nextID
 	s.reindex()
 	p.live.mu.Unlock()
 }
 
-func (l *LiveFolders) Prepare(grants []FolderGrant) (plan *FolderPlan, err error) {
+func (l *LiveFolders) Prepare(grants []FolderGrant) (*FolderPlan, error) {
+	return l.prepare(grants, nil)
+}
+func (l *LiveFolders) PrepareAccess(grants []FolderGrant, policy LivePolicy) (*FolderPlan, error) {
+	return l.prepare(grants, &policy)
+}
+func (l *LiveFolders) prepare(grants []FolderGrant, desired *LivePolicy) (plan *FolderPlan, err error) {
 	l.mu.Lock()
 	p := &FolderPlan{live: l}
 	defer func() {
@@ -433,9 +466,22 @@ func (l *LiveFolders) Prepare(grants []FolderGrant) (plan *FolderPlan, err error
 	}
 	p.nextID = s.nextID
 	ctx := l.ctx
-	share, _ := ctx.Value(mediaFolderKey{}).(bool)
-	code := l.input != nil && l.input.project
-	live, _ := ctx.Value(processKey{}).(bool)
+	p.policy, p.admin = l.policy, s.admin
+	if desired != nil {
+		p.policy = *desired
+	}
+	share, code, live := p.policy.Media, p.policy.Project, p.policy.Programs
+	if (!code && (live || p.policy.Build)) || (live && p.policy.AdminContext != nil) {
+		return nil, errors.New("项目运行权限组合无效")
+	}
+	if p.policy.AdminContext == nil {
+		p.admin = nil
+	} else if p.admin == nil {
+		p.admin = newAdmin(p.policy.AdminContext)
+		if p.admin == nil {
+			return nil, errors.New("当前平台不支持管理员请求")
+		}
+	}
 	existing := make(map[string]rootEntry, len(s.roots))
 	for _, r := range s.roots {
 		existing[r.source.Name()] = r
@@ -451,7 +497,12 @@ func (l *LiveFolders) Prepare(grants []FolderGrant) (plan *FolderPlan, err error
 		if !g.External && !(code && !g.MediaOnly) && !share && !g.Receive && !textMode {
 			continue
 		}
-		if r, ok := existing[g.Path]; ok && r.w.external == g.External && r.restricted == g.MediaOnly && r.textMode == textMode {
+		wantProject := code && !g.MediaOnly && !g.External
+		// A changed workspace is retired rather than allowing a stale selector
+		// to gain capabilities or read pages from a previous grant.
+		if r, ok := existing[g.Path]; ok && r.w.external == g.External && r.restricted == g.MediaOnly && r.textMode == textMode &&
+			r.w.project == wantProject && r.w.programs == (wantProject && live) &&
+			r.w.allowBuild == (wantProject && p.policy.Build) && (r.w.folder != nil) == (share && !g.External) {
 			// Even unchanged paths must still refer to the original pinned inode.
 			if g.Receive && !g.External {
 				if e := checkRoot(r.source); e != nil {
@@ -504,7 +555,7 @@ func (l *LiveFolders) Prepare(grants []FolderGrant) (plan *FolderPlan, err error
 					e = checkProgramRoot(src)
 				}
 				if e == nil {
-					w, e = create(ctx, src, l.input)
+					w, e = create(ctx, src, Project(p.policy.Build))
 					if w != nil {
 						w.programs = live
 					}
@@ -541,7 +592,7 @@ func (l *LiveFolders) Prepare(grants []FolderGrant) (plan *FolderPlan, err error
 	if e := ValidateFolders(roots); e != nil {
 		return nil, e
 	}
-	preview := &workset{roots: p.next, admin: s.admin, hot: s.hot}
+	preview := &workset{roots: p.next, admin: p.admin, hot: s.hot}
 	if preview.scope().Code != "ok" {
 		return nil, errors.New("目录清单超出单次权限回执容量")
 	}

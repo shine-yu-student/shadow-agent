@@ -33,6 +33,26 @@ def relay_origin(value):
             "Use an HTTPS DNS origin, without a port, credentials, path, query or fragment")
     return url
 
+def device_version(label):
+    """Parse a signed product label. Use scope for capabilities, not a release ceiling."""
+    if not isinstance(label, str) or len(label) > 160:
+        return None
+    number = r"(0|[1-9][0-9]*)"
+    ident = r"[0-9A-Za-z-]+"
+    match = re.fullmatch(
+        r"Shadow Agent " + r"\.".join([number] * 3) +
+        rf"(?:-({ident}(?:\.{ident})*))?(?:\+{ident}(?:\.{ident})*)?", label)
+    if not match:
+        return None
+    version = tuple(int(part) for part in match.group(1, 2, 3))
+    pre = match.group(4)
+    if pre and any(x.isdigit() and len(x) > 1 and x.startswith("0") for x in pre.split(".")):
+        return None
+    if version < (0, 12, 0) or (version == (0, 12, 0) and pre):
+        return None
+    return version
+
+
 def configured_relay(explicit=None):
     return relay_origin(explicit if explicit is not None else os.getenv("SHADOW_RELAY_URL"))
 
@@ -351,7 +371,7 @@ def doctor(relay=None):
         key,until,host=load_state(path)
         require(info["code"]==invitation(key,until,host) and len(info["code"])==58)
         key.public_key().verify(key.sign(b"shadow-offline"),b"shadow-offline")
-        return {"offline_ok":True,"sender":"0.21.0","relay":host if relay is not None else None,"network_checked":False}
+        return {"offline_ok":True,"sender":"0.22.0","relay":host if relay is not None else None,"network_checked":False}
     finally:forget(path)
 
 class TextSession:
@@ -393,8 +413,9 @@ class TextSession:
                             if len(chunks)>4096:break
                         if len(chunks)<=4096:
                             cfg=json.loads(chunks)
-                            advertised=cfg.get("v")==12 and cfg.get("ws") is True
-            except (httpx.HTTPError,ValueError):pass
+                            advertised=(isinstance(cfg,dict) and type(cfg.get("v")) is int
+                                        and cfg["v"]==12 and cfg.get("ws") is True)
+            except (httpx.HTTPError,ValueError,RecursionError):pass
         if advertised:
             try:
                 from websockets.sync.client import connect
@@ -844,8 +865,8 @@ def main():
             data.update(status="open",relay=relay,fingerprint=digest(public_hex(key))[:12])
             if args.tool!="status":
                 receipt=client.run("version")
-                require(receipt["code"]=="ok" and receipt["exit"]==0 and
-                        receipt["output"].strip() in ("Shadow Agent 0.12.0","Shadow Agent 0.13.0","Shadow Agent 0.14.0","Shadow Agent 0.15.0","Shadow Agent 0.16.0","Shadow Agent 0.17.0","Shadow Agent 0.18.0","Shadow Agent 0.19.0","Shadow Agent 0.20.0","Shadow Agent 0.21.0"),"Unexpected device version")
+                require(receipt.get("verified") is True and receipt["code"]=="ok" and receipt["exit"]==0 and
+                        device_version(receipt["output"].strip()) is not None,"Unexpected device version")
                 data.update(status="verified",verified=True,version=receipt["output"].strip(),
                             frames_completed=client.seq,roundtrip_ms=receipt["roundtrip_ms"])
         elif args.tool=="process":
